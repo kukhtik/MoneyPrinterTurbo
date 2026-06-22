@@ -440,15 +440,14 @@ def _generate_response(prompt: str) -> str:
 
             if llm_provider == "ernie":
                 response = requests.post(
-                    "https://aip.baidubce.com/oauth/2.0/token", 
-                    params={
+                    "https://aip.baidubce.com/oauth/2.0/token",
+                    data={
                         "grant_type": "client_credentials",
                         "client_id": api_key,
                         "client_secret": secret_key,
                     }
                 )
                 access_token = response.json().get("access_token")
-                url = f"{base_url}?access_token={access_token}"
 
                 payload = json.dumps(
                     {
@@ -461,10 +460,13 @@ def _generate_response(prompt: str) -> str:
                         "response_format": "text",
                     }
                 )
-                headers = {"Content-Type": "application/json"}
+                headers = {
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {access_token}",
+                }
 
                 response = requests.request(
-                    "POST", url, headers=headers, data=payload
+                    "POST", base_url, headers=headers, data=payload
                 ).json()
                 return _normalize_text_response(response.get("result"), llm_provider)
 
