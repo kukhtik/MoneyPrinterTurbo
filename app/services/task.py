@@ -280,32 +280,49 @@ def generate_final_videos(
     return final_video_paths, combined_video_paths
 
 
+def _log(task_id: str, line: str) -> None:
+    """Append a concise log line to the task's ring buffer (non-blocking)."""
+    try:
+        sm.state.append_task_log(task_id, line)
+    except Exception:
+        # Never let log emission crash the pipeline.
+        pass
+
+
 def start(task_id, params: VideoParams, stop_at: str = "video"):
     logger.info(f"start task: {task_id}, stop_at: {stop_at}")
     sm.state.update_task(task_id, state=const.TASK_STATE_PROCESSING, progress=5)
+    _log(task_id, "Task started")
 
     # 1. Generate script
+    _log(task_id, "Generating video script...")
     video_script = generate_script(task_id, params)
     if not video_script or "Error: " in video_script:
         sm.state.update_task(task_id, state=const.TASK_STATE_FAILED)
+        _log(task_id, "ERROR: failed to generate video script")
         return
 
     sm.state.update_task(task_id, state=const.TASK_STATE_PROCESSING, progress=10)
+    _log(task_id, "Script generated")
 
     if stop_at == "script":
         sm.state.update_task(
             task_id, state=const.TASK_STATE_COMPLETE, progress=100, script=video_script
         )
+        _log(task_id, "Done (stop_at=script)")
         return {"script": video_script}
 
     # 2. Generate terms
     # story-режим не ищет сток-видео — поисковые термины ему не нужны.
     video_terms = ""
     if params.video_source not in ("local", "story"):
+        _log(task_id, "Generating search terms...")
         video_terms = generate_terms(task_id, params, video_script)
         if not video_terms:
             sm.state.update_task(task_id, state=const.TASK_STATE_FAILED)
+            _log(task_id, "ERROR: failed to generate search terms")
             return
+        _log(task_id, f"Search terms generated: {len(video_terms)} terms")
 
     save_script_data(task_id, video_script, video_terms, params)
 
@@ -313,19 +330,23 @@ def start(task_id, params: VideoParams, stop_at: str = "video"):
         sm.state.update_task(
             task_id, state=const.TASK_STATE_COMPLETE, progress=100, terms=video_terms
         )
+        _log(task_id, "Done (stop_at=terms)")
         return {"script": video_script, "terms": video_terms}
 
     sm.state.update_task(task_id, state=const.TASK_STATE_PROCESSING, progress=20)
 
     # 3. Generate audio
+    _log(task_id, "Generating audio...")
     audio_file, audio_duration, sub_maker = generate_audio(
         task_id, params, video_script
     )
     if not audio_file:
         sm.state.update_task(task_id, state=const.TASK_STATE_FAILED)
+        _log(task_id, "ERROR: failed to generate audio")
         return
 
     sm.state.update_task(task_id, state=const.TASK_STATE_PROCESSING, progress=30)
+    _log(task_id, f"Audio generated ({audio_duration}s)")
 
     if stop_at == "audio":
         sm.state.update_task(
@@ -334,12 +355,18 @@ def start(task_id, params: VideoParams, stop_at: str = "video"):
             progress=100,
             audio_file=audio_file,
         )
+        _log(task_id, "Done (stop_at=audio)")
         return {"audio_file": audio_file, "audio_duration": audio_duration}
 
     # 4. Generate subtitle
+    _log(task_id, "Generating subtitle...")
     subtitle_path = generate_subtitle(
         task_id, params, video_script, sub_maker, audio_file
     )
+    if subtitle_path:
+        _log(task_id, "Subtitle generated")
+    else:
+        _log(task_id, "Subtitle skipped or unavailable")
 
     if stop_at == "subtitle":
         sm.state.update_task(
@@ -348,17 +375,22 @@ def start(task_id, params: VideoParams, stop_at: str = "video"):
             progress=100,
             subtitle_path=subtitle_path,
         )
+        _log(task_id, "Done (stop_at=subtitle)")
         return {"subtitle_path": subtitle_path}
 
     sm.state.update_task(task_id, state=const.TASK_STATE_PROCESSING, progress=40)
 
     # 5. Get video materials
+    _log(task_id, f"Fetching video materials (source={params.video_source})...")
     downloaded_videos = get_video_materials(
         task_id, params, video_terms, audio_duration, video_script=video_script
     )
     if not downloaded_videos:
         sm.state.update_task(task_id, state=const.TASK_STATE_FAILED)
+        _log(task_id, "ERROR: failed to fetch video materials")
         return
+
+    _log(task_id, f"Materials ready: {len(downloaded_videos)} clips")
 
     if stop_at == "materials":
         sm.state.update_task(
@@ -367,6 +399,7 @@ def start(task_id, params: VideoParams, stop_at: str = "video"):
             progress=100,
             materials=downloaded_videos,
         )
+        _log(task_id, "Done (stop_at=materials)")
         return {"materials": downloaded_videos}
 
     sm.state.update_task(task_id, state=const.TASK_STATE_PROCESSING, progress=50)
@@ -385,30 +418,36 @@ def start(task_id, params: VideoParams, stop_at: str = "video"):
         if music_mode == "none":
             params.bgm_type = ""
         elif music_mode == "ai":
+            _log(task_id, "Generating background music (AI)...")
             bgm_path = music_gen.generate_bgm(
                 task_id=task_id, prompt=getattr(params, "music_prompt", "")
             )
             if bgm_path:
                 params.bgm_file = bgm_path
+                _log(task_id, "Background music generated")
             # при сбое генерации остаётся стандартный random из resource/songs
 
     # 6. Generate final videos
+    _log(task_id, "Assembling final video(s)...")
     final_video_paths, combined_video_paths = generate_final_videos(
         task_id, params, downloaded_videos, audio_file, subtitle_path
     )
 
     if not final_video_paths:
         sm.state.update_task(task_id, state=const.TASK_STATE_FAILED)
+        _log(task_id, "ERROR: failed to generate final videos")
         return
 
     logger.success(
         f"task {task_id} finished, generated {len(final_video_paths)} videos."
     )
+    _log(task_id, f"Video(s) generated: {len(final_video_paths)} file(s)")
 
     # 7. Cross-post to TikTok/Instagram (if enabled)
     cross_post_results = []
     if upload_post.upload_post_service.is_configured() and upload_post.upload_post_service.auto_upload:
         logger.info("\n\n## cross-posting videos to TikTok/Instagram")
+        _log(task_id, "Cross-posting to social media...")
         for video_path in final_video_paths:
             result = upload_post.cross_post_video(
                 video_path=video_path,
@@ -417,8 +456,10 @@ def start(task_id, params: VideoParams, stop_at: str = "video"):
             cross_post_results.append(result)
             if result.get('success'):
                 logger.info(f"✅ Cross-posted: {video_path}")
+                _log(task_id, f"Cross-posted: {path.basename(video_path)}")
             else:
                 logger.warning(f"⚠️ Failed to cross-post: {video_path} - {result.get('error', 'Unknown error')}")
+                _log(task_id, f"Cross-post failed: {result.get('error', 'unknown error')}")
 
     kwargs = {
         "videos": final_video_paths,
@@ -434,6 +475,7 @@ def start(task_id, params: VideoParams, stop_at: str = "video"):
     sm.state.update_task(
         task_id, state=const.TASK_STATE_COMPLETE, progress=100, **kwargs
     )
+    _log(task_id, "Task complete")
     return kwargs
 
 

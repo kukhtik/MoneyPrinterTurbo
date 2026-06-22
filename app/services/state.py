@@ -1,8 +1,20 @@
 import ast
+import collections
+import json
 from abc import ABC, abstractmethod
+from typing import Any, Dict, Optional
 
 from app.config import config
 from app.models import const
+
+# Maximum number of log lines stored per task (ring-buffer cap).
+_LOG_LINES_CAP = 200
+
+# Redis key prefix for the per-task log list.
+_REDIS_LOG_KEY_PREFIX = "task_log:"
+
+# Redis key prefix for batch state hashes.
+_REDIS_BATCH_KEY_PREFIX = "batch:"
 
 
 # Base class for state management
@@ -19,11 +31,53 @@ class BaseState(ABC):
     def get_all_tasks(self, page: int, page_size: int):
         pass
 
+    # ------------------------------------------------------------------
+    # Per-task log buffer
+    # ------------------------------------------------------------------
+
+    @abstractmethod
+    def append_task_log(self, task_id: str, line: str) -> None:
+        """Append a log line to the task's ring buffer (capped at _LOG_LINES_CAP)."""
+        pass
+
+    @abstractmethod
+    def get_task_log(self, task_id: str):
+        """Return the list of log lines for the task (oldest-first)."""
+        pass
+
+    # ------------------------------------------------------------------
+    # Batch state storage
+    # ------------------------------------------------------------------
+
+    @abstractmethod
+    def set_batch(self, batch_id: str, data: Dict[str, Any]) -> None:
+        """Persist/overwrite batch state."""
+        pass
+
+    @abstractmethod
+    def update_batch(self, batch_id: str, **kwargs) -> None:
+        """Merge kwargs into an existing (or new) batch state entry."""
+        pass
+
+    @abstractmethod
+    def get_batch(self, batch_id: str) -> Optional[Dict[str, Any]]:
+        """Return batch state dict or None if not found."""
+        pass
+
+    @abstractmethod
+    def delete_batch(self, batch_id: str) -> None:
+        """Remove a batch state entry."""
+        pass
+
 
 # Memory state management
 class MemoryState(BaseState):
     def __init__(self):
         self._tasks = {}
+        # Maps task_id -> deque of str (log lines, capped at _LOG_LINES_CAP)
+        self._task_logs: Dict[str, collections.deque] = {}
+        # Maps batch_id -> dict
+        self._batches: Dict[str, Dict[str, Any]] = {}
 
     def get_all_tasks(self, page: int, page_size: int):
         start = (page - 1) * page_size
@@ -51,11 +105,50 @@ class MemoryState(BaseState):
         }
 
     def get_task(self, task_id: str):
-        return self._tasks.get(task_id, None)
+        task = self._tasks.get(task_id, None)
+        if task is None:
+            return None
+        # Attach current log lines so callers get them via get_task()
+        result = dict(task)
+        result["log_lines"] = list(self._task_logs.get(task_id, []))
+        return result
 
     def delete_task(self, task_id: str):
         if task_id in self._tasks:
             del self._tasks[task_id]
+        if task_id in self._task_logs:
+            del self._task_logs[task_id]
+
+    # ------------------------------------------------------------------
+    # Per-task log buffer
+    # ------------------------------------------------------------------
+
+    def append_task_log(self, task_id: str, line: str) -> None:
+        if task_id not in self._task_logs:
+            self._task_logs[task_id] = collections.deque(maxlen=_LOG_LINES_CAP)
+        self._task_logs[task_id].append(str(line))
+
+    def get_task_log(self, task_id: str):
+        return list(self._task_logs.get(task_id, []))
+
+    # ------------------------------------------------------------------
+    # Batch state storage
+    # ------------------------------------------------------------------
+
+    def set_batch(self, batch_id: str, data: Dict[str, Any]) -> None:
+        self._batches[batch_id] = dict(data)
+
+    def update_batch(self, batch_id: str, **kwargs) -> None:
+        if batch_id not in self._batches:
+            self._batches[batch_id] = {}
+        self._batches[batch_id].update(kwargs)
+
+    def get_batch(self, batch_id: str) -> Optional[Dict[str, Any]]:
+        return self._batches.get(batch_id, None)
+
+    def delete_batch(self, batch_id: str) -> None:
+        if batch_id in self._batches:
+            del self._batches[batch_id]
 
 
 # Redis state management
@@ -77,7 +170,7 @@ class RedisState(BaseState):
             batch_size = len(keys)
             total += batch_size
 
-            # Redis SCAN 是分批返回 key。分页切片必须基于“当前批次起始索引”
+            # Redis SCAN 是分批返回 key。分页切片必须基于"当前批次起始索引"
             # 计算，而不能用累积后的 total 反推，否则第一页会切到空数组，
             # 第二页也可能只返回部分数据。
             if batch_start < end and total > start:
@@ -127,10 +220,63 @@ class RedisState(BaseState):
             key.decode("utf-8"): self._convert_to_original_type(value)
             for key, value in task_data.items()
         }
+        # Attach log lines from the separate Redis list key
+        task["log_lines"] = self.get_task_log(task_id)
         return task
 
     def delete_task(self, task_id: str):
         self._redis.delete(task_id)
+        self._redis.delete(f"{_REDIS_LOG_KEY_PREFIX}{task_id}")
+
+    # ------------------------------------------------------------------
+    # Per-task log buffer
+    # ------------------------------------------------------------------
+
+    def append_task_log(self, task_id: str, line: str) -> None:
+        log_key = f"{_REDIS_LOG_KEY_PREFIX}{task_id}"
+        pipe = self._redis.pipeline()
+        pipe.rpush(log_key, str(line))
+        # Keep only the last _LOG_LINES_CAP entries (trim from the left)
+        pipe.ltrim(log_key, -_LOG_LINES_CAP, -1)
+        pipe.execute()
+
+    def get_task_log(self, task_id: str):
+        log_key = f"{_REDIS_LOG_KEY_PREFIX}{task_id}"
+        raw = self._redis.lrange(log_key, 0, -1)
+        return [item.decode("utf-8") for item in raw]
+
+    # ------------------------------------------------------------------
+    # Batch state storage
+    # ------------------------------------------------------------------
+
+    def set_batch(self, batch_id: str, data: Dict[str, Any]) -> None:
+        batch_key = f"{_REDIS_BATCH_KEY_PREFIX}{batch_id}"
+        self._redis.delete(batch_key)
+        for field, value in data.items():
+            self._redis.hset(batch_key, field, json.dumps(value))
+
+    def update_batch(self, batch_id: str, **kwargs) -> None:
+        batch_key = f"{_REDIS_BATCH_KEY_PREFIX}{batch_id}"
+        for field, value in kwargs.items():
+            self._redis.hset(batch_key, field, json.dumps(value))
+
+    def get_batch(self, batch_id: str) -> Optional[Dict[str, Any]]:
+        batch_key = f"{_REDIS_BATCH_KEY_PREFIX}{batch_id}"
+        raw = self._redis.hgetall(batch_key)
+        if not raw:
+            return None
+        result = {}
+        for k, v in raw.items():
+            key_str = k.decode("utf-8")
+            val_str = v.decode("utf-8")
+            try:
+                result[key_str] = json.loads(val_str)
+            except (ValueError, TypeError):
+                result[key_str] = val_str
+        return result
+
+    def delete_batch(self, batch_id: str) -> None:
+        self._redis.delete(f"{_REDIS_BATCH_KEY_PREFIX}{batch_id}")
 
     @staticmethod
     def _convert_to_original_type(value):
