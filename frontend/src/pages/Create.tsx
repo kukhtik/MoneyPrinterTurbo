@@ -1,211 +1,345 @@
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import {
-  IconSparkles,
-  IconPlayerPlay,
-  IconMicrophone,
-  IconLanguage,
-  IconAlertCircle,
-} from "@tabler/icons-react";
+import { useNavigate } from "react-router-dom";
+import { IconSparkles, IconPlayerPlay } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Select } from "@/components/ui/select";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { scriptsApi, tasksApi, voicesApi, type TaskCreateParams } from "@/lib/api";
+import {
+  tasksApi,
+  topicGenerateApi,
+  configApi,
+  llmApi,
+  type Genre,
+  type TaskVideoRequest,
+} from "@/lib/api";
+import { GenreBar } from "@/components/create/GenreBar";
+import { GenreCreateDialog } from "@/components/create/GenreCreateDialog";
+import { ScriptSection } from "@/components/create/ScriptSection";
+import { ParamsSection, type VideoParams } from "@/components/create/ParamsSection";
+import { SubtitleSection } from "@/components/create/SubtitleSection";
+import { LivePanel } from "@/components/create/LivePanel";
+import { AdvisorPanel } from "@/components/create/AdvisorPanel";
+import { WarningBanner, type WarningItem } from "@/components/create/WarningBanner";
 
-// TODO: Replace placeholder UI with full Create wizard (step-by-step flow):
-//   Step 1 – Subject / topic input + Advisor suggestions
-//   Step 2 – Script editor (generate / manual) + terms preview
-//   Step 3 – Media: stock video search, music selection, subtitle config
-//   Step 4 – Voice: engine, voice name, speed/pitch sliders
-//   Step 5 – Advanced: resolution, FPS, watermark, translations
-//   Step 6 – Review & generate → poll task progress w/ live log stream
-//   Batch mode toggle → BatchCreateRequest modal
-// See src/lib/api.ts for all available endpoints.
-
-const LANGUAGE_OPTIONS = [
-  { value: "en", label: "English" },
-  { value: "ru", label: "Русский" },
-  { value: "zh-CN", label: "中文 (简体)" },
-  { value: "de", label: "Deutsch" },
-  { value: "fr", label: "Français" },
-  { value: "es", label: "Español" },
-  { value: "ja", label: "日本語" },
-  { value: "ko", label: "한국어" },
-];
+const DEFAULT_PARAMS: VideoParams = {
+  language: "en",
+  videoSource: "pexels",
+  videoAspect: "9:16",
+  clipDuration: 5,
+  voiceName: "",
+  voiceEngine: "edge",
+  bgmVolume: 0.5,
+  subtitleEnabled: true,
+  subtitleFontName: "",
+  paragraphNumber: 3,
+};
 
 export default function Create() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
 
   const [subject, setSubject] = React.useState("");
   const [script, setScript] = React.useState("");
-  const [language, setLanguage] = React.useState("en");
-  const [voiceName, setVoiceName] = React.useState("");
+  const [terms, setTerms] = React.useState<string[]>([]);
+  const [params, setParams] = React.useState<VideoParams>(DEFAULT_PARAMS);
+  const [subtitleFontSize, setSubtitleFontSize] = React.useState(36);
+  const [subtitleColor, setSubtitleColor] = React.useState("#ffffff");
 
-  // Fetch voices
-  const { data: voices = [] } = useQuery({
-    queryKey: ["voices"],
-    queryFn: voicesApi.list,
+  const [selectedGenre, setSelectedGenre] = React.useState<Genre | null>(null);
+  const [genreDialogOpen, setGenreDialogOpen] = React.useState(false);
+  const [activeTab, setActiveTab] = React.useState("live");
+  const [taskId, setTaskId] = React.useState<string | null>(null);
+
+  const paramsSectionRef = React.useRef<HTMLDivElement>(null);
+
+  // Config + providers for warnings
+  const { data: appConfig } = useQuery({
+    queryKey: ["config"],
+    queryFn: configApi.get,
     staleTime: 60_000,
   });
 
-  const voiceOptions = [
-    { value: "", label: "— Select voice —" },
-    ...voices.map((v) => ({
-      value: v.name,
-      label: `${v.name} (${v.language}, ${v.gender})`,
-    })),
-  ];
-
-  // Generate script mutation
-  const generateScript = useMutation({
-    mutationFn: () =>
-      scriptsApi.generate({ subject, language, paragraphs: 3 }),
-    onSuccess: (data) => setScript(data.script),
+  const { data: llmProviders = [] } = useQuery({
+    queryKey: ["llm-providers"],
+    queryFn: llmApi.providers,
+    staleTime: 300_000,
   });
 
-  // Create task mutation
-  const createTask = useMutation({
-    mutationFn: (params: TaskCreateParams) => tasksApi.create(params),
-    onSuccess: (task) => {
-      // TODO: navigate to Library and open the task progress panel
-      alert(`Task created: ${task.id}`);
+  // Build warnings
+  const warnings = React.useMemo<WarningItem[]>(() => {
+    const result: WarningItem[] = [];
+
+    // Voice language mismatch
+    // We check if voiceName contains a language hint that differs from params.language
+    // Simple heuristic: voice names often contain language codes (e.g. "en-US", "ru-RU")
+    if (params.voiceName) {
+      const voiceLower = params.voiceName.toLowerCase();
+      const langPrefix = params.language.toLowerCase().split("-")[0];
+      // Check for known mismatch: voice name contains language code but doesn't match selected language
+      const hasLangCode = /[a-z]{2}-[a-z]{2}/i.test(params.voiceName);
+      if (hasLangCode && !voiceLower.includes(langPrefix)) {
+        result.push({
+          id: "voice_lang_mismatch",
+          type: "warning",
+          message: t("create.warnings.voiceLangMismatch"),
+          action: {
+            label: t("create.quickFix.switchVoice"),
+            onClick: () => {
+              paramsSectionRef.current?.scrollIntoView({ behavior: "smooth" });
+            },
+          },
+        });
+      }
+    }
+
+    // Missing LLM key
+    if (appConfig && llmProviders.length > 0) {
+      const providerExists = llmProviders.some((p) => p.id === appConfig.llm_provider);
+      if (providerExists && (!appConfig.llm_model || appConfig.llm_model === "")) {
+        result.push({
+          id: "missing_llm_key",
+          type: "error",
+          message: t("create.warnings.missingLlmKey"),
+          action: {
+            label: t("create.quickFix.goSettings"),
+            onClick: () => navigate("/settings"),
+          },
+        });
+      }
+    }
+
+    // Local source hint
+    if (params.videoSource === "local") {
+      result.push({
+        id: "local_source_hint",
+        type: "info",
+        message: t("create.warnings.localSourceHint"),
+      });
+    }
+
+    return result;
+  }, [params.voiceName, params.language, params.videoSource, appConfig, llmProviders, t, navigate]);
+
+  // Apply genre defaults
+  const handleGenreSelect = (genre: Genre | null) => {
+    setSelectedGenre(genre);
+    if (genre?.defaults) {
+      const d = genre.defaults;
+      setParams((prev) => ({
+        ...prev,
+        language: (d.video_language as string | undefined) ?? prev.language,
+        videoSource: (d.video_source as string | undefined) ?? prev.videoSource,
+        videoAspect: (d.video_aspect as VideoParams["videoAspect"] | undefined) ?? prev.videoAspect,
+        clipDuration: d.video_clip_duration ?? prev.clipDuration,
+        voiceName: (d.voice_name as string | undefined) ?? prev.voiceName,
+        bgmVolume: d.bgm_volume ?? prev.bgmVolume,
+        subtitleEnabled: d.subtitle_enabled ?? prev.subtitleEnabled,
+        subtitleFontName: (d.subtitle_font_name as string | undefined) ?? prev.subtitleFontName,
+        paragraphNumber: d.paragraph_number ?? prev.paragraphNumber,
+      }));
+      if (d.subtitle_font_size !== undefined) {
+        setSubtitleFontSize(d.subtitle_font_size as number);
+      }
+      if (d.subtitle_color !== undefined) {
+        setSubtitleColor(d.subtitle_color as string);
+      }
+    }
+  };
+
+  // "Придумай" — generate topic
+  const topicMutation = useMutation({
+    mutationFn: () =>
+      topicGenerateApi.generate({
+        niche: subject || undefined,
+        count: 1,
+        language: params.language,
+      }),
+    onSuccess: (data) => {
+      if (data.topics[0]) setSubject(data.topics[0]);
     },
   });
 
-  function handleGenerate() {
-    const params: TaskCreateParams = {
-      video_subject: subject,
-      video_script: script || undefined,
-      video_language: language,
-      voice_name: voiceName || undefined,
-    };
-    createTask.mutate(params);
-  }
+  // Generate video
+  const createTaskMutation = useMutation({
+    mutationFn: () => {
+      const req: TaskVideoRequest = {
+        video_subject: subject,
+        video_script: script || undefined,
+        video_language: params.language,
+        voice_name: params.voiceName || undefined,
+        video_terms: terms.length > 0 ? terms : undefined,
+        video_aspect: params.videoAspect,
+        video_clip_duration: params.clipDuration,
+        video_source: params.videoSource,
+        bgm_volume: params.bgmVolume,
+        subtitle_enabled: params.subtitleEnabled,
+        subtitle_font_name: params.subtitleFontName || undefined,
+        subtitle_font_size: subtitleFontSize,
+        subtitle_color: subtitleColor,
+        paragraph_number: params.paragraphNumber,
+        genre_id: selectedGenre?.id,
+      };
+      return tasksApi.create(req);
+    },
+    onSuccess: (task) => {
+      setTaskId(task.id);
+      setActiveTab("live");
+    },
+  });
 
-  const canGenerate = subject.trim().length > 0 && !createTask.isPending;
+  const handleReset = () => {
+    setTaskId(null);
+    setActiveTab("live");
+  };
+
+  const canGenerate = subject.trim().length > 0 && !createTaskMutation.isPending;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {/* Page header */}
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-bold text-text">{t("create.title")}</h1>
-        <Badge variant="neutral">Alpha</Badge>
       </div>
 
+      {/* Genre bar */}
+      <GenreBar
+        selectedId={selectedGenre?.id ?? null}
+        onSelect={handleGenreSelect}
+        onCreateClick={() => setGenreDialogOpen(true)}
+      />
+
+      <GenreCreateDialog
+        open={genreDialogOpen}
+        onClose={() => setGenreDialogOpen(false)}
+        onCreated={(genre) => {
+          setGenreDialogOpen(false);
+          handleGenreSelect(genre);
+        }}
+      />
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {/* ── Left column: inputs ── */}
+        {/* Left pane */}
         <div className="lg:col-span-2 flex flex-col gap-4">
           {/* Subject */}
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <IconSparkles size={16} className="text-accent" />
                 {t("create.subjectLabel")}
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <Input
-                placeholder={t("create.subjectPlaceholder")}
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-              />
-            </CardContent>
-          </Card>
-
-          {/* Script */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center justify-between">
-                <span>{t("create.scriptLabel")}</span>
+              <div className="flex gap-2">
+                <Input
+                  placeholder={t("create.subjectPlaceholder")}
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  className="flex-1"
+                />
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => generateScript.mutate()}
-                  disabled={!subject.trim() || generateScript.isPending}
+                  onClick={() => topicMutation.mutate()}
+                  disabled={topicMutation.isPending}
                 >
                   <IconSparkles size={14} />
-                  {generateScript.isPending
-                    ? t("common.loading")
-                    : t("create.generateScript")}
+                  {topicMutation.isPending
+                    ? t("create.topicGenerating")
+                    : t("create.topicGenerate")}
                 </Button>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {generateScript.isError && (
-                <div className="mb-2 flex items-center gap-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-                  <IconAlertCircle size={14} />
-                  {t("common.error")}:{" "}
-                  {(generateScript.error as Error).message}
-                </div>
+              </div>
+              {topicMutation.isError && (
+                <p className="mt-1 text-xs text-danger">
+                  {(topicMutation.error as Error).message}
+                </p>
               )}
-              <Textarea
-                placeholder={t("create.scriptPlaceholder")}
-                value={script}
-                onChange={(e) => setScript(e.target.value)}
-                className="min-h-[200px]"
-              />
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* ── Right column: settings ── */}
-        <div className="flex flex-col gap-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <IconLanguage size={16} className="text-accent" />
-                {t("create.languageLabel")}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Select
-                options={LANGUAGE_OPTIONS}
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-              />
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <IconMicrophone size={16} className="text-accent" />
-                {t("create.voiceLabel")}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <Select
-                options={voiceOptions}
-                value={voiceName}
-                onChange={(e) => setVoiceName(e.target.value)}
-              />
-              {/* TODO: Add voice preview button using voicesApi.preview */}
-            </CardContent>
-          </Card>
+          {/* Script + terms */}
+          <ScriptSection
+            subject={subject}
+            language={params.language}
+            script={script}
+            onScriptChange={setScript}
+            terms={terms}
+            onTermsChange={setTerms}
+          />
+
+          {/* Subtitles */}
+          <SubtitleSection
+            enabled={params.subtitleEnabled}
+            onEnabledChange={(v) => setParams((p) => ({ ...p, subtitleEnabled: v }))}
+            fontName={params.subtitleFontName}
+            onFontChange={(f) => setParams((p) => ({ ...p, subtitleFontName: f }))}
+            fontSize={subtitleFontSize}
+            onFontSizeChange={setSubtitleFontSize}
+            color={subtitleColor}
+            onColorChange={setSubtitleColor}
+          />
+
+          {/* Warnings */}
+          <WarningBanner warnings={warnings} />
+
+          {/* Params */}
+          <div ref={paramsSectionRef}>
+            <ParamsSection params={params} onChange={setParams} />
+          </div>
 
           {/* Generate button */}
           <Button
             size="lg"
-            onClick={handleGenerate}
+            onClick={() => createTaskMutation.mutate()}
             disabled={!canGenerate}
             className="w-full"
           >
             <IconPlayerPlay size={18} />
-            {createTask.isPending
+            {createTaskMutation.isPending
               ? t("common.loading")
               : t("create.generateVideo")}
           </Button>
 
-          {createTask.isError && (
-            <div className="flex items-center gap-2 rounded border border-danger/40 bg-danger/10 px-3 py-2 text-xs text-danger">
-              <IconAlertCircle size={14} />
-              {(createTask.error as Error).message}
-            </div>
+          {createTaskMutation.isError && (
+            <p className="text-xs text-danger">
+              {(createTaskMutation.error as Error).message}
+            </p>
           )}
+        </div>
+
+        {/* Right pane — sticky */}
+        <div className="lg:col-span-1">
+          <div className="sticky top-4">
+            <Tabs
+              value={activeTab}
+              onValueChange={setActiveTab}
+              defaultValue="live"
+            >
+              <TabsList>
+                <TabsTrigger value="live">{t("create.liveTab")}</TabsTrigger>
+                <TabsTrigger value="advisor">{t("create.advisorTab")}</TabsTrigger>
+              </TabsList>
+              <TabsContent value="live">
+                <Card>
+                  <CardContent className="pt-4">
+                    <LivePanel taskId={taskId} onReset={handleReset} />
+                  </CardContent>
+                </Card>
+              </TabsContent>
+              <TabsContent value="advisor">
+                <Card>
+                  <CardContent className="pt-4">
+                    <AdvisorPanel
+                      subject={subject}
+                      language={params.language}
+                      terms={terms}
+                    />
+                  </CardContent>
+                </Card>
+              </TabsContent>
+            </Tabs>
+          </div>
         </div>
       </div>
     </div>

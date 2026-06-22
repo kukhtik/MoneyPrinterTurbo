@@ -172,6 +172,17 @@ export interface AdvisorResponse {
   topics: string[];
 }
 
+export interface AdvisorChatRequest {
+  subject: string;
+  language?: string;
+  question: string;
+  history?: Array<{ role: "user" | "assistant"; content: string }>;
+}
+
+export interface AdvisorChatResponse {
+  answer: string;
+}
+
 export interface OllamaModel {
   name: string;
   size: number;
@@ -291,7 +302,7 @@ export const tasksApi = {
   get: (id: string): Promise<Task> =>
     request(`/tasks/${id}`),
 
-  create: (params: TaskCreateParams): Promise<Task> =>
+  create: (params: TaskCreateParams | TaskVideoRequest): Promise<Task> =>
     request("/tasks", { method: "POST", body: JSON.stringify(params) }),
 
   delete: (id: string): Promise<void> =>
@@ -391,6 +402,8 @@ export const promptsApi = {
 export const advisorApi = {
   advise: (body: AdvisorRequest): Promise<AdvisorResponse> =>
     request("/advisor", { method: "POST", body: JSON.stringify(body) }),
+  chat: (body: AdvisorChatRequest): Promise<AdvisorChatResponse> =>
+    request("/advisor/chat", { method: "POST", body: JSON.stringify(body) }),
 };
 
 // Ollama
@@ -439,4 +452,75 @@ export const videoMaterialsApi = {
 export const translateApi = {
   translate: (taskId: string, body: TranslateRequest): Promise<TranslateResponse> =>
     request(`/tasks/${taskId}/translate`, { method: "POST", body: JSON.stringify(body) }),
+};
+
+// ─── Genres ───────────────────────────────────────────────────────────────────
+
+export interface TaskVideoRequest {
+  video_subject: string;
+  video_script?: string;
+  video_language?: string;
+  voice_name?: string;
+  voice_volume?: number;
+  voice_rate?: number;
+  video_terms?: string[];
+  video_aspect?: "9:16" | "16:9" | "1:1";
+  video_clip_duration?: number;
+  video_count?: number;
+  video_source?: string;
+  video_concat_mode?: "random" | "sequential";
+  bgm_volume?: number;
+  subtitle_enabled?: boolean;
+  subtitle_font_name?: string;
+  subtitle_font_size?: number;
+  subtitle_color?: string;
+  n_threads?: number;
+  paragraph_number?: number;
+  genre_id?: string;
+}
+
+export interface Genre {
+  id: string;
+  name: string;
+  defaults?: Partial<TaskVideoRequest>;
+}
+
+export interface GenreCreateRequest {
+  name: string;
+  defaults?: Record<string, unknown>;
+}
+
+export interface TopicGenerateRequest {
+  niche?: string;
+  subject?: string;
+  count?: number;
+  language?: string;
+}
+
+export interface TopicGenerateResponse {
+  topics: string[];
+}
+
+export interface TranslateJobStatus {
+  job_id: string;
+  status: TaskStatus;
+  progress?: number;
+  result?: TranslateResponse;
+  error?: string;
+}
+
+export const genresApi = {
+  list: (): Promise<Genre[]> => request("/genres"),
+  create: (body: GenreCreateRequest): Promise<Genre> =>
+    request("/genres", { method: "POST", body: JSON.stringify(body) }),
+};
+
+export const topicGenerateApi = {
+  generate: (body: TopicGenerateRequest): Promise<TopicGenerateResponse> =>
+    request("/topics", { method: "POST", body: JSON.stringify(body) }),
+};
+
+export const translateJobApi = {
+  getStatus: (jobId: string): Promise<TranslateJobStatus> =>
+    request(`/translate/${jobId}`),
 };
