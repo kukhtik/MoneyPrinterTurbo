@@ -29,6 +29,7 @@
     "status": {
       "pending": "Ожидание",
       "processing": "Обработка",
+      "running": "В работе",
       "completed": "Завершено",
       "failed": "Ошибка",
       "cancelled": "Отменено"
@@ -108,7 +109,20 @@
   "library": {
     "title": "Библиотека",
     "empty": "Видео пока нет. Перейдите в «Создать», чтобы начать.",
-    "deleteConfirm": "Удалить эту задачу?"
+    "deleteConfirm": "Удалить эту задачу?",
+    "translateAll": "Перевести на все языки",
+    "translating": "Перевожу…",
+    "translateDone": "Перевод завершён",
+    "translateError": "Ошибка перевода",
+    "play": "Воспроизвести",
+    "rerun": "Создать снова",
+    "page": "Стр.",
+    "of": "из",
+    "tasks": "задач",
+    "totalTasks": "Всего: {{count}}",
+    "noVideosYet": "Видео ещё не готово",
+    "videoPreview": "Предпросмотр видео",
+    "deleteTitle": "Удалить задачу"
   },
   "settings": {
     "title": "Настройки",

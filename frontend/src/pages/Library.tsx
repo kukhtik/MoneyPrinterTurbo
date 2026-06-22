@@ -1,197 +1,195 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   IconVideo,
-  IconTrash,
   IconRefresh,
-  IconDownload,
+  IconChevronLeft,
+  IconChevronRight,
   IconLoader2,
+  IconPlus,
 } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
-import { tasksApi, buildStreamUrl, buildDownloadUrl, type BackendTask } from "@/lib/api";
+import { tasksApi, type BackendTask } from "@/lib/api";
+import { TaskCard } from "@/components/library/TaskCard";
 import { cn } from "@/lib/utils";
 
-// TODO: Implement full Library view:
-//   - Infinite scroll / pagination (tasksApi.list page / page_size params)
-//   - Task card with: thumbnail preview, video player modal, progress bar
-//   - Real-time status polling for in-progress tasks (useQuery refetchInterval)
-//   - Live log stream panel (WebSocket or SSE on /tasks/{id}/logs)
-//   - Translate button → translateApi.start modal
-//   - YouTube upload button → youtubeApi.upload
-//   - Social metadata generation → socialMetadataApi.generate
-//   - Batch job view → batchApi.get with sub-task list
-//   - Filter by status, date range
+// ─── Constants ────────────────────────────────────────────────────────────────
 
-type BadgeVariant = "default" | "success" | "warning" | "danger" | "neutral";
+const PAGE_SIZE = 20;
 
-const STATE_BADGE: Record<string, BadgeVariant> = {
-  pending: "neutral",
-  processing: "warning",
-  running: "warning",
-  completed: "success",
-  failed: "danger",
-  cancelled: "neutral",
-};
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function taskLabel(task: BackendTask): string {
-  // Try to surface the video subject from stored params
-  const params = task.params as Record<string, unknown> | undefined;
-  return (params?.["video_subject"] as string | undefined) ?? (task.task_id as string | undefined) ?? "—";
+function isActiveTask(task: BackendTask): boolean {
+  const s = task.state as string | undefined;
+  if (!s) return false;
+  return s === "4" || s === "processing" || s === "running" || s === "pending";
 }
 
-function TaskCard({ task, onDelete }: { task: BackendTask; onDelete: (id: string) => void }) {
-  const { t } = useTranslation();
-  const state: string = (task.state as string | undefined) ?? "pending";
-  const progress: number = (task.progress as number | undefined) ?? 0;
-  const taskId: string = (task.task_id as string | undefined) ?? "";
+// ─── Skeleton card ────────────────────────────────────────────────────────────
 
-  const videoPath = task.videos && (task.videos as string[]).length > 0 ? (task.videos as string[])[0] : null;
-  const downloadUrl = videoPath ? buildDownloadUrl(videoPath) : null;
-
-  const badgeVariant: BadgeVariant = STATE_BADGE[state] ?? "neutral";
-  const isActive = state === "pending" || state === "processing" || state === "running";
-
+function SkeletonCard() {
   return (
-    <Card className="flex flex-col gap-2">
-      <CardContent className="flex items-start gap-4 pt-4">
-        {/* Thumbnail placeholder */}
-        <div className="h-16 w-28 shrink-0 rounded bg-border flex items-center justify-center text-text-muted">
-          <IconVideo size={24} />
-        </div>
-
-        <div className="flex flex-1 flex-col gap-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-medium text-text">
-              {taskLabel(task)}
-            </span>
-            <Badge variant={badgeVariant}>
-              {isActive && (
-                <IconLoader2 size={10} className="animate-spin" />
-              )}
-              {t(`common.status.${state}`, { defaultValue: state })}
-            </Badge>
-          </div>
-
-          {/* Progress bar */}
-          {isActive && (
-            <div className="h-1.5 w-full rounded-full bg-border overflow-hidden">
-              <div
-                className="h-full bg-accent transition-all duration-500 rounded-full"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
-          )}
-
-          {(task.error as string | undefined) && (
-            <span className="text-xs text-danger truncate">{task.error as string}</span>
-          )}
-        </div>
-
-        {/* Actions */}
-        <div className="flex items-center gap-1 shrink-0">
-          {state === "completed" && downloadUrl && (
-            <Button
-              variant="outline"
-              size="icon-sm"
-              asChild={false}
-              onClick={() => window.open(downloadUrl, "_blank")}
-              aria-label={t("common.download")}
-            >
-              <IconDownload size={14} />
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={() => {
-              if (window.confirm(t("library.deleteConfirm"))) {
-                onDelete(taskId);
-              }
-            }}
-            aria-label={t("common.delete")}
-            className="text-text-muted hover:text-danger"
-          >
-            <IconTrash size={14} />
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+    <div className="h-24 rounded-lg bg-surface animate-pulse border border-border" />
   );
 }
+
+// ─── Library page ─────────────────────────────────────────────────────────────
 
 export default function Library() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
+  const [page, setPage] = useState(1);
 
-  // GET /api/v1/tasks?page=1&page_size=50
-  // Returns BackendEnvelope<{tasks, total, page, page_size}>
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["tasks"],
-    queryFn: () => tasksApi.list(1, 50),
+    queryKey: ["tasks", page],
+    queryFn: () => tasksApi.list(page, PAGE_SIZE),
     refetchInterval: (query) => {
       const tasks: BackendTask[] = query.state.data?.data?.tasks ?? [];
-      const hasActive = tasks.some((task) => {
-        const s = task.state as string | undefined;
-        return s === "pending" || s === "processing" || s === "running";
-      });
-      return hasActive ? 3000 : false;
+      return tasks.some(isActiveTask) ? 3000 : false;
     },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => tasksApi.delete(id),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["tasks"] }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    },
   });
 
-  // Unwrap from backend envelope
-  const tasks: BackendTask[] = data?.data?.tasks ?? [];
+  // Unwrap envelope
+  const envelope = data?.data;
+  const tasks: BackendTask[] = envelope?.tasks ?? [];
+  const total: number = envelope?.total ?? 0;
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  const canPrev = page > 1;
+  const canNext = page * PAGE_SIZE < total;
+
+  function handlePrev() {
+    if (canPrev) setPage((p) => p - 1);
+  }
+
+  function handleNext() {
+    if (canNext) setPage((p) => p + 1);
+  }
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold text-text">{t("library.title")}</h1>
-        <Button variant="outline" size="sm" onClick={() => void refetch()}>
+      {/* Header */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h1 className="text-xl font-bold text-text">{t("library.title")}</h1>
+          {total > 0 && (
+            <Badge variant="neutral" className="text-xs">
+              {t("library.totalTasks", { count: total })}
+            </Badge>
+          )}
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => void refetch()}
+          aria-label={t("common.retry")}
+          className="flex items-center gap-1.5"
+        >
           <IconRefresh size={14} />
-          {t("common.retry")}
+          <span className="hidden sm:inline">{t("common.retry")}</span>
         </Button>
       </div>
 
+      {/* Loading skeletons */}
       {isLoading && (
-        <div className="flex items-center justify-center py-16 text-text-muted">
-          <IconLoader2 size={24} className="animate-spin mr-2" />
-          {t("common.loading")}
+        <div className="flex flex-col gap-3">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <SkeletonCard key={i} />
+          ))}
         </div>
       )}
 
+      {/* Error state */}
       {isError && (
-        <div className="py-8 text-center text-sm text-danger">
-          {t("common.error")}
+        <div className="flex flex-col items-center gap-4 py-16 text-center">
+          <span className="text-sm text-danger">{t("common.error")}</span>
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>
+            <IconRefresh size={14} className="mr-1.5" />
+            {t("common.retry")}
+          </Button>
         </div>
       )}
 
+      {/* Empty state */}
       {!isLoading && !isError && tasks.length === 0 && (
         <div
           className={cn(
-            "flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border py-16 text-text-muted",
+            "flex flex-col items-center justify-center gap-4 rounded-xl",
+            "border border-dashed border-border py-20 text-text-muted"
           )}
         >
-          <IconVideo size={32} />
-          <p className="text-sm">{t("library.empty")}</p>
+          <IconVideo size={40} aria-hidden="true" />
+          <p className="text-sm text-center max-w-xs">{t("library.empty")}</p>
+          <Link
+            to="/"
+            className="inline-flex h-8 items-center gap-1.5 rounded bg-accent px-3 text-sm font-medium text-white hover:opacity-90 transition-opacity"
+          >
+            <IconPlus size={14} />
+            {t("nav.create")}
+          </Link>
         </div>
       )}
 
-      {tasks.length > 0 && (
-        <div className="flex flex-col gap-3">
-          {tasks.map((task, i) => (
-            <TaskCard
-              key={(task.task_id as string | undefined) ?? i}
-              task={task}
-              onDelete={(id) => deleteMutation.mutate(id)}
-            />
-          ))}
-        </div>
+      {/* Task list */}
+      {!isLoading && !isError && tasks.length > 0 && (
+        <>
+          <div className="flex flex-col gap-3">
+            {tasks.map((task, i) => (
+              <TaskCard
+                key={(task.task_id as string | undefined) ?? `task-${i}`}
+                task={task}
+                onDelete={(id) => deleteMutation.mutate(id)}
+              />
+            ))}
+          </div>
+
+          {/* Pagination */}
+          {totalPages > 1 && (
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handlePrev}
+                disabled={!canPrev}
+                aria-label={t("common.back")}
+              >
+                <IconChevronLeft size={14} />
+              </Button>
+
+              <span className="text-sm text-text-muted">
+                {t("library.page")} {page} {t("library.of")} {totalPages}
+              </span>
+
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleNext}
+                disabled={!canNext}
+                aria-label={t("common.next")}
+              >
+                <IconChevronRight size={14} />
+              </Button>
+            </div>
+          )}
+
+          {/* Loading indicator for mutations */}
+          {deleteMutation.isPending && (
+            <div className="flex items-center justify-center gap-2 text-xs text-text-muted py-1">
+              <IconLoader2 size={12} className="animate-spin" />
+              {t("common.loading")}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
