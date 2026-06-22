@@ -41,6 +41,25 @@ youtube_tags = ""
 # kling_video_model = "kling-v1-6"
 # kling_video_mode = "std"          # std | pro
 # kling_base_url = "https://api-singapore.klingai.com"
+#
+# ─── Google Gemini / Veo стек (высокое качество, требует geo-доступа к Google) ───
+# Картинки: Nano Banana 2 — grounding + единый стиль. Дефолт: gemini-2.5-flash-image
+# gemini_image_model = "gemini-3.1-flash-image"
+#
+# Оживление через Veo (image-to-video) вместо kling/minimax:
+# story_i2v_provider = "veo"
+# veo_model = "veo-3.1-lite-generate-preview"   # Lite-превью (дёшево, малый лимит); GA: veo-3.0-fast-generate-001
+# story_i2v_scenes = 99      # сколько первых сцен оживлять (99 = все; 2 = только хук, дальше Ken Burns)
+#
+# Факт-чек сценария и раскадровки перед генерацией (убирает анахронизмы и выдумки ИИ)
+# story_factcheck = true
+#
+# Сборка ролика: "ffmpeg" (zoompan + переходы, без OOM) или "moviepy"
+# assembler = "ffmpeg"
+# story_transition = "dissolve"     # dissolve | none
+#
+# Субтитры: "whisper" (faster-whisper, точнее по таймингу) или "edge"
+# subtitle_provider = "whisper"
 
 # 是否隐藏配置面板
 hide_config = false
