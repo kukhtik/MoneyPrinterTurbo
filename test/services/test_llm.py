@@ -746,6 +746,7 @@ class TestSocialMetadata(unittest.TestCase):
 
         from app.asgi import app
 
+        config.app["api_key"] = "test-api-key"
         request_body = {
             "video_subject": "Tokyo coffee shops",
             "video_script": "Three quiet coffee shops for your next Tokyo morning.",
@@ -762,6 +763,7 @@ class TestSocialMetadata(unittest.TestCase):
             response = TestClient(app).post(
                 "/api/v1/social-metadata",
                 json=request_body,
+                headers={"x-api-key": "test-api-key"},
             )
 
         self.assertEqual(response.status_code, 200)
