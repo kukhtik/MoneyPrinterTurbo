@@ -142,11 +142,22 @@ def _extract_qwen_generation_text(response) -> str:
     return _normalize_text_response(text, "qwen")
 
 
-def _generate_response(prompt: str) -> str:
+def _generate_response(
+    prompt: str,
+    _override_provider: str = "",
+    _override_model: str = "",
+) -> str:
+    """Call the configured LLM and return the response text.
+
+    ``_override_provider`` / ``_override_model`` are internal-use parameters
+    that let callers (e.g. the advisor endpoint) specify an explicit provider
+    and model without mutating the global config.  When not given, the current
+    ``llm_provider`` / ``*_model_name`` from config are used as before.
+    """
     rate_limit.guard("llm", "llm_min_interval", 1.0, "llm_max_calls", 0)
     try:
         content = ""
-        llm_provider = config.app.get("llm_provider", "openai")
+        llm_provider = _override_provider.strip() if _override_provider else config.app.get("llm_provider", "openai")
         logger.info(f"llm provider: {llm_provider}")
         if llm_provider == "g4f":
             if not config.app.get("enable_g4f", False):
@@ -350,6 +361,10 @@ def _generate_response(prompt: str) -> str:
                     )
             elif llm_provider == "litellm":
                 model_name = config.app.get("litellm_model_name")
+
+            # Apply caller-supplied model override (concurrency-safe: no global mutation).
+            if _override_model and _override_model.strip():
+                model_name = _override_model.strip()
 
             if llm_provider not in ["pollinations", "ollama", "litellm"]:  # Skip validation for providers that don't require API key
                 if not api_key:
@@ -677,13 +692,35 @@ def generate_script(
     custom_system_prompt = _limit_script_text(
         custom_system_prompt, MAX_SCRIPT_SYSTEM_PROMPT_LENGTH, "custom_system_prompt"
     )
-    prompt = build_script_prompt(
-        video_subject=video_subject,
-        language=language,
-        paragraph_number=paragraph_number,
-        video_script_prompt=video_script_prompt,
-        custom_system_prompt=custom_system_prompt,
-    )
+    # Non-breaking prompt-store override: use user template for "script" step when set.
+    # Falls back byte-identically to the hardcoded default when prompts.json is absent.
+    _script_prompt_override = None
+    try:
+        from app.services import prompts as _ps
+        _script_prompt_override = _ps.get_prompt("script")
+    except Exception:
+        _script_prompt_override = None
+
+    if _script_prompt_override and not custom_system_prompt:
+        try:
+            prompt = _script_prompt_override.format(
+                video_subject=video_subject,
+                paragraph_number=paragraph_number,
+                language=language or "same as video subject",
+            )
+            if video_script_prompt:
+                prompt += f"\n\n# Additional User Requirements:\n{video_script_prompt}"
+        except Exception:
+            _script_prompt_override = None  # fall through to default
+
+    if not _script_prompt_override:
+        prompt = build_script_prompt(
+            video_subject=video_subject,
+            language=language,
+            paragraph_number=paragraph_number,
+            video_script_prompt=video_script_prompt,
+            custom_system_prompt=custom_system_prompt,
+        )
     final_script = ""
     logger.info(
         "generating video script: "
@@ -735,7 +772,26 @@ def generate_script(
 
 
 def generate_terms(video_subject: str, video_script: str, amount: int = 5) -> List[str]:
-    prompt = f"""
+    # Non-breaking prompt-store override for the "terms" step.
+    _terms_prompt_override = None
+    try:
+        from app.services import prompts as _ps
+        _terms_prompt_override = _ps.get_prompt("terms")
+    except Exception:
+        _terms_prompt_override = None
+
+    if _terms_prompt_override:
+        try:
+            prompt = _terms_prompt_override.format(
+                video_subject=video_subject,
+                video_script=video_script,
+                amount=amount,
+            )
+        except Exception:
+            _terms_prompt_override = None
+
+    if not _terms_prompt_override:
+        prompt = f"""
 # Role: Video Search Terms Generator
 
 ## Goals:
@@ -843,7 +899,28 @@ def generate_storyboard(
     """
     scene_count = max(2, min(int(scene_count or 8), 16))
     style_hint = style_prompt.strip() or "cinematic, painterly, dramatic lighting"
-    prompt = f"""
+
+    # Non-breaking prompt-store override for the "storyboard" step.
+    _storyboard_override = None
+    try:
+        from app.services import prompts as _ps
+        _storyboard_override = _ps.get_prompt("storyboard")
+    except Exception:
+        _storyboard_override = None
+
+    if _storyboard_override:
+        try:
+            prompt = _storyboard_override.format(
+                video_subject=video_subject,
+                video_script=video_script,
+                scene_count=scene_count,
+                style_prompt=style_hint,
+            )
+        except Exception:
+            _storyboard_override = None
+
+    if not _storyboard_override:
+        prompt = f"""
 # Role: Cinematic Storyboard Artist
 
 ## Goals:
@@ -1144,12 +1221,38 @@ def generate_social_metadata(
     video_script = _limit_social_text(
         video_script, MAX_SOCIAL_SCRIPT_LENGTH, "video_script"
     )
-    prompt = build_social_metadata_prompt(
-        video_subject=video_subject,
-        video_script=video_script,
-        language=language,
-        platform=platform,
-    )
+    # Non-breaking prompt-store override for the "metadata" step.
+    _metadata_override = None
+    try:
+        from app.services import prompts as _ps
+        _metadata_override = _ps.get_prompt("metadata")
+    except Exception:
+        _metadata_override = None
+
+    if _metadata_override:
+        try:
+            spec = SOCIAL_PLATFORMS[platform]
+            label = SOCIAL_PLATFORM_LABELS.get(platform, platform)
+            language_instruction = _social_language_instruction(language)
+            prompt = _metadata_override.format(
+                platform=label,
+                title_max=spec["title_max"],
+                caption_max=spec["caption_max"],
+                hashtag_count=spec["hashtag_count"],
+                language_instruction=language_instruction,
+                video_subject=video_subject,
+                video_script=video_script,
+            )
+        except Exception:
+            _metadata_override = None
+
+    if not _metadata_override:
+        prompt = build_social_metadata_prompt(
+            video_subject=video_subject,
+            video_script=video_script,
+            language=language,
+            platform=platform,
+        )
     logger.info(
         f"generating social metadata: platform={platform}, language={language}"
     )
@@ -1255,11 +1358,29 @@ def generate_documentary_script(title: str, source_text: str, language: str = "E
 def translate_narration(text: str, target_language: str) -> str:
     """Translate a narration script into target_language, natural and spoken,
     same meaning and roughly the same length. Returns only the translation."""
-    prompt = (
-        f"Translate the following short-video narration into {target_language}. "
-        f"Keep it natural and spoken, same meaning and roughly the same length. "
-        f"Return ONLY the translation, no notes or quotes.\n\n{text}"
-    )
+    # Non-breaking prompt-store override for the "translate" step.
+    _translate_override = None
+    try:
+        from app.services import prompts as _ps
+        _translate_override = _ps.get_prompt("translate")
+    except Exception:
+        _translate_override = None
+
+    if _translate_override:
+        try:
+            prompt = _translate_override.format(
+                target_language=target_language,
+                text=text,
+            )
+        except Exception:
+            _translate_override = None
+
+    if not _translate_override:
+        prompt = (
+            f"Translate the following short-video narration into {target_language}. "
+            f"Keep it natural and spoken, same meaning and roughly the same length. "
+            f"Return ONLY the translation, no notes or quotes.\n\n{text}"
+        )
     return _generate_response(prompt).strip()
 
 

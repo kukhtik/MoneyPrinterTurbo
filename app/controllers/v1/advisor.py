@@ -7,6 +7,9 @@ POST /api/v1/advisor
 Calls the LLM via the existing _generate_response helper in llm.py, using
 the advisor-step prompt template from prompts.py.  Uses advisor_provider /
 advisor_model config keys when set; falls back to llm_provider.
+
+Concurrency safety: the advisor uses the _override_provider / _override_model
+parameters added to _generate_response in M1.5b.  No global config mutation.
 """
 
 import json
@@ -25,49 +28,28 @@ from app.services import prompts as ps
 router = new_router(dependencies=[Depends(base.verify_token)])
 
 # ---------------------------------------------------------------------------
-# Internal helper — call LLM with a temporary provider/model override
+# Internal helper — call LLM with explicit provider/model (no global mutation)
 # ---------------------------------------------------------------------------
 
 def _call_advisor_llm(prompt: str) -> str:
     """
-    Call the LLM using the advisor_provider / advisor_model config keys.
+    Call the LLM using advisor_provider / advisor_model from config.
 
-    We do this by temporarily patching config.app so that _generate_response
-    picks up the right provider without touching the global pipeline config.
-    The patch is local to this call and immediately restored.
+    Passes them as explicit parameters to _generate_response rather than
+    mutating the global config.app dict, making this concurrency-safe.
 
-    Falls back to llm_provider if advisor_provider is not configured.
+    Falls back to the main llm_provider when advisor_provider is not set.
     """
     from app.services.llm import _generate_response  # local import avoids circular
 
     advisor_provider = config.app.get("advisor_provider", "").strip()
     advisor_model = config.app.get("advisor_model", "").strip()
 
-    if not advisor_provider:
-        # No advisor-specific provider — use the main llm_provider as-is.
-        return _generate_response(prompt)
-
-    # Temporarily swap provider (and optionally model) inside config.app.
-    original_provider = config.app.get("llm_provider")
-    original_model_key = f"{advisor_provider}_model_name"
-    original_model_value = config.app.get(original_model_key)
-
-    try:
-        config.app["llm_provider"] = advisor_provider
-        if advisor_model:
-            config.app[original_model_key] = advisor_model
-        return _generate_response(prompt)
-    finally:
-        # Always restore — even on exception.
-        if original_provider is not None:
-            config.app["llm_provider"] = original_provider
-        elif "llm_provider" in config.app:
-            del config.app["llm_provider"]
-        if advisor_model:
-            if original_model_value is not None:
-                config.app[original_model_key] = original_model_value
-            elif original_model_key in config.app:
-                del config.app[original_model_key]
+    return _generate_response(
+        prompt,
+        _override_provider=advisor_provider,
+        _override_model=advisor_model,
+    )
 
 
 def _build_advisor_prompt(context: dict, question: str) -> str:
