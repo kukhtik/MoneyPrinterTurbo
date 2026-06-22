@@ -52,7 +52,3 @@ def guard(bucket: str, interval_key: str, interval_default, cap_key: str, cap_de
     if wait > 0:
         logger.debug(f"[rate_limit] {bucket!r}: throttling {wait:.1f}s before call")
         time.sleep(wait)
-
-
-def status() -> dict:
-    return {b: _counts.get(b, 0) for b in set(_counts) | set(_next_slot)}

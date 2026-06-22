@@ -1,5 +1,4 @@
 import math
-import os.path
 import re
 from os import path
 
@@ -92,7 +91,7 @@ def generate_audio(task_id, params, video_script):
     # /audio 和 /subtitle 请求模型不包含 custom_audio_file，
     # 这里统一做兼容读取，避免直调接口时抛属性错误。
     custom_audio_file = getattr(params, "custom_audio_file", None)
-    if not custom_audio_file or not os.path.exists(custom_audio_file):
+    if not custom_audio_file or not path.exists(custom_audio_file):
         if custom_audio_file:
             logger.warning(
                 f"custom audio file not found: {custom_audio_file}, using TTS to generate audio."
@@ -151,7 +150,7 @@ def generate_subtitle(task_id, params, video_script, sub_maker, audio_file):
         voice.create_subtitle(
             text=video_script, sub_maker=sub_maker, subtitle_file=subtitle_path
         )
-        if not os.path.exists(subtitle_path):
+        if not path.exists(subtitle_path):
             subtitle_fallback = True
             logger.warning("subtitle file not found, fallback to whisper")
 
