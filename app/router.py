@@ -18,6 +18,7 @@ from app.controllers.v1 import (
     lookups,
     ollama,
     prompts,
+    system,
     topics,
     translate,
     tts,
@@ -44,3 +45,4 @@ root_api_router.include_router(topics.router)
 # M1.5b — genres, translate, full config surface
 root_api_router.include_router(genres.router)
 root_api_router.include_router(translate.router)
+root_api_router.include_router(system.router)

@@ -10,11 +10,12 @@ import {
   IconSun,
   IconMoon,
   IconLanguage,
+  IconPower,
 } from "@tabler/icons-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { getApiKey } from "@/lib/api";
+import { getApiKey, systemApi } from "@/lib/api";
 
 const LANGUAGES = [
   { code: "en", label: "EN" },
@@ -52,6 +53,19 @@ export function Layout() {
 
   // API key indicator
   const hasKey = Boolean(getApiKey());
+
+  // Shutdown state
+  const [shutdownDone, setShutdownDone] = React.useState(false);
+
+  async function handleShutdown() {
+    if (!window.confirm(t("common.shutdownConfirm"))) return;
+    try {
+      await systemApi.shutdown();
+    } catch {
+      // Expected: server closes connection before responding fully
+    }
+    setShutdownDone(true);
+  }
 
   const navItems = [
     { to: "/", label: t("nav.create"), icon: IconPlus, end: true },
@@ -154,6 +168,19 @@ export function Layout() {
                 />
               </Button>
             </Tooltip>
+
+            {/* Power / shutdown button */}
+            <Tooltip content={t("common.shutdown")} side="bottom">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={handleShutdown}
+                aria-label={t("common.shutdown")}
+                className="text-text-muted hover:text-danger"
+              >
+                <IconPower size={16} />
+              </Button>
+            </Tooltip>
           </div>
         </div>
       </header>
@@ -167,6 +194,25 @@ export function Layout() {
       <footer className="border-t border-border py-3 text-center text-xs text-text-muted">
         Storybeam &mdash; AI Video Generator
       </footer>
+
+      {/* ── Shutdown overlay ── */}
+      {shutdownDone && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-background/95 backdrop-blur"
+          role="status"
+          aria-live="assertive"
+        >
+          <div className="text-center space-y-4 px-8">
+            <IconPower size={48} className="mx-auto text-danger" />
+            <p className="text-xl font-semibold text-text">
+              {t("common.shutdownDone")}
+            </p>
+            <p className="text-sm text-text-muted">
+              {t("common.shutdownClose")}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

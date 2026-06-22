@@ -26,6 +26,10 @@
     "reset": "Reset",
     "search": "Search",
     "filter": "Filter",
+    "shutdown": "Shut down server",
+    "shutdownConfirm": "Shut down the server?",
+    "shutdownDone": "Server stopped — close the tab",
+    "shutdownClose": "The server has exited. You can close this browser tab.",
     "status": {
       "pending": "Pending",
       "processing": "Processing",

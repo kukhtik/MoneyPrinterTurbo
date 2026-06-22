@@ -699,3 +699,10 @@ export function buildDownloadUrl(taskFilePath: string): string {
   const clean = taskFilePath.replace(/^\/+/, "");
   return `/api/v1/download/${clean}`;
 }
+
+// System
+export const systemApi = {
+  // POST /api/v1/shutdown — auth-protected; server exits shortly after 200
+  shutdown: (): Promise<BackendEnvelope<{ ok: boolean }>> =>
+    request("/shutdown", { method: "POST" }),
+};

@@ -311,3 +311,11 @@ class MPTClient:
             resp = await client.get(f"/api/v1/download/{file_path}", timeout=120.0)
             resp.raise_for_status()
             return resp.content
+
+    # ------------------------------------------------------------------ #
+    # System
+    # ------------------------------------------------------------------ #
+
+    async def shutdown(self) -> dict:
+        """POST /api/v1/shutdown → {ok: True}"""
+        return await self._post("/api/v1/shutdown")

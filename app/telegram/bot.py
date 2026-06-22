@@ -70,6 +70,7 @@ CB_TASK_ACTION = "task:"
 CB_SETTINGS = "cfg:"
 CB_YT = "yt:"
 CB_TRANSLATE = "tr:"
+CB_SHUTDOWN = "shutdown:"
 
 TELEGRAM_FILE_SIZE_LIMIT = 50 * 1024 * 1024  # 50 MB
 
@@ -201,6 +202,7 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "/library — список задач\n"
         "/advisor [вопрос] — ИИ-советчик\n"
         "/settings — настройки\n"
+        "/shutdown — выключить сервер\n"
         "/help — эта справка\n\n"
         "Кнопки главного меню дублируют все команды."
     )
@@ -1032,6 +1034,44 @@ async def _genres_show(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await _reply(update, text, reply_markup=buttons, parse_mode=ParseMode.MARKDOWN)
 
 
+# ------------------------------------------------------------------ #
+# SHUTDOWN
+# ------------------------------------------------------------------ #
+
+async def cmd_shutdown(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Ask for inline confirmation before shutting down."""
+    keyboard = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("✅ Да, выключить", callback_data=f"{CB_SHUTDOWN}yes"),
+            InlineKeyboardButton("❌ Отмена", callback_data=f"{CB_SHUTDOWN}no"),
+        ]
+    ])
+    await _reply(update, "⚠️ Выключить сервер?\n\nСервер остановится, бот тоже завершит работу.", reply_markup=keyboard)
+
+
+async def cb_shutdown(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.callback_query.answer()
+    action = update.callback_query.data[len(CB_SHUTDOWN):]
+
+    if action == "no":
+        await _reply(update, "❌ Отменено.")
+        return
+
+    # action == "yes"
+    await _reply(update, "🛑 Останавливаю сервер…")
+    result = await _api_call(update, _client().shutdown())
+    if result is not None:
+        await _reply(update, "✅ Сервер остановлен.")
+    # Stop the bot's own updater so the process exits cleanly
+    asyncio.create_task(_stop_application(context.application))
+
+
+async def _stop_application(application) -> None:
+    """Stop polling after a short delay to let the reply be sent."""
+    await asyncio.sleep(1.0)
+    await application.stop()
+
+
 async def cb_settings_extra(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     await update.callback_query.answer()
     action = update.callback_query.data[len(CB_SETTINGS):]
@@ -1193,5 +1233,7 @@ def build_application(token: str) -> Application:
     # Standalone callbacks (outside conversations)
     app.add_handler(CallbackQueryHandler(cb_task_action, pattern=f"^{CB_TASK_ACTION}"))
     app.add_handler(CallbackQueryHandler(cb_translate, pattern=f"^{CB_TRANSLATE}"))
+    app.add_handler(CommandHandler("shutdown", cmd_shutdown))
+    app.add_handler(CallbackQueryHandler(cb_shutdown, pattern=f"^{CB_SHUTDOWN}"))
 
     return app
