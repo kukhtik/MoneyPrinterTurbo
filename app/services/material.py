@@ -12,6 +12,7 @@ from moviepy.video.io.VideoFileClip import VideoFileClip
 from app.config import config
 from app.models.schema import MaterialInfo, VideoAspect, VideoConcatMode
 from app.utils import utils
+from app.utils.url_guard import assert_safe_download_url
 from app.services.viggle import ViggleService
 
 # Thread-safe counter for API key rotation
@@ -186,6 +187,9 @@ def save_video(video_url: str, save_dir: str = "") -> str:
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36"
     }
+
+    # Guard against SSRF: URL comes from external API response bodies (Pexels/Pixabay).
+    assert_safe_download_url(video_url)
 
     # if video does not exist, download it
     with open(video_path, "wb") as f:
@@ -413,6 +417,11 @@ def generate_videos_viggle(
             if video_url:
                 # Download video
                 output_path = os.path.join(task_dir, f"viggle_{i+1}.mp4")
+                try:
+                    assert_safe_download_url(video_url)
+                except ValueError as guard_err:
+                    logger.error(f"Viggle cdn_url blocked by SSRF guard: {guard_err}")
+                    continue
                 video_response = requests.get(video_url, timeout=300)
                 
                 if video_response.status_code == 200:

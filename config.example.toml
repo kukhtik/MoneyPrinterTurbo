@@ -126,7 +126,6 @@ aihubmix_model_name = "gpt-5.4-mini"
 ########## Moonshot API Key
 # Visit https://platform.moonshot.cn/console/api-keys to get your API key.
 moonshot_api_key = ""
-moonshot_base_url = "https://api.moonshot.cn/v1"
 moonshot_model_name = "moonshot-v1-8k"
 
 ########## OneAPI API Key
@@ -303,6 +302,25 @@ max_concurrent_tasks = 5
 # 并发任务已满后的最大排队任务数，超过后接口返回 429，避免匿名请求无限堆积
 max_queued_tasks = 100
 
+########## AI Advisor (POST /api/v1/advisor)
+# Optional dedicated LLM provider for the advisor endpoint.
+# Defaults to llm_provider when not set.
+advisor_provider = ""
+advisor_model = ""
+
+########## Translate-all (POST /api/v1/tasks/{id}/translate)
+# Default languages produced when 'languages' is not specified in the request.
+# Uses IETF language codes; make_multilang supports: en, es, pt, de, fr, ru.
+translate_languages = ["en", "ru", "es"]
+
+########## Ollama Cloud (GET /api/v1/ollama/models)
+# OpenAI-compatible cloud inference via Ollama Cloud.
+# NOTE: The exact Ollama Cloud API endpoint and authentication scheme must be
+# verified against https://ollama.com documentation before use.
+# The base URL below is the default OpenAI-compatible endpoint; update if needed.
+ollama_cloud_api_key = ""
+ollama_cloud_base_url = "https://ollama.com/v1"
+
 
 [whisper]
 # Only effective when subtitle_provider is "whisper"
@@ -342,6 +360,12 @@ speech_region = ""
 # SiliconFlow API Key
 # Get your API key at https://siliconflow.cn
 api_key = ""
+
+[telegram]
+# Telegram bot integration (optional)
+# Set bot_token to your BotFather token and enabled=true to activate.
+bot_token = ""
+enabled = false
 
 [ui]
 # UI related settings

@@ -150,9 +150,14 @@ def load_config():
 def save_config():
     with open(config_file, "w", encoding="utf-8") as f:
         _cfg["app"] = app
+        _cfg["whisper"] = whisper
+        _cfg["proxy"] = proxy
         _cfg["azure"] = azure
         _cfg["siliconflow"] = siliconflow
         _cfg["ui"] = ui
+        # telegram section: only write if it already has content or was mutated
+        if _cfg.get("telegram") is not None:
+            pass  # already a reference in _cfg; toml.dumps picks it up
         f.write(toml.dumps(_cfg))
 
 

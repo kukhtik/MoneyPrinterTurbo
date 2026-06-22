@@ -20,6 +20,7 @@ from app.config import config
 from app.models.schema import VideoAspect
 from app.services import image_gen, llm
 from app.utils import utils
+from app.utils.url_guard import assert_safe_download_url
 
 REQUEST_TIMEOUT = (30, 180)
 
@@ -141,7 +142,12 @@ def _animate_kling(image_path: str, motion_prompt: str, duration: int, output_pa
             videos = (data.get("task_result", {}) or {}).get("videos", [])
             if not videos:
                 raise ValueError("kling i2v returned no videos")
-            return _download_to(videos[0].get("url", ""), output_path)
+            video_url = videos[0].get("url", "")
+            try:
+                assert_safe_download_url(video_url)
+            except ValueError as guard_err:
+                raise ValueError(f"kling i2v: {guard_err}") from guard_err
+            return _download_to(video_url, output_path)
         if status == "failed":
             raise ValueError(f"kling i2v failed: {data.get('task_status_msg', 'unknown')}")
         time.sleep(8)
@@ -224,6 +230,10 @@ def _animate_minimax(image_path: str, motion_prompt: str, duration: int, output_
                     video_url = (fr.json().get("file", {}) or {}).get("download_url", "")
             if not video_url:
                 raise ValueError("minimax i2v returned no video url")
+            try:
+                assert_safe_download_url(video_url)
+            except ValueError as guard_err:
+                raise ValueError(f"minimax i2v: {guard_err}") from guard_err
             return _download_to(video_url, output_path)
         if status in ("FAILED", "Fail", "failed"):
             raise ValueError(f"minimax i2v failed: {data.get('failed_reason', 'unknown')}")
@@ -364,6 +374,10 @@ def _animate_seedance(image_path: str, motion_prompt: str, duration: int, output
             vurl = (data.get("video") or {}).get("url") or ""
             if not vurl:
                 raise ValueError(f"seedance: no video url: {str(data)[:200]}")
+            try:
+                assert_safe_download_url(vurl)
+            except ValueError as guard_err:
+                raise ValueError(f"seedance i2v: {guard_err}") from guard_err
             return _download_to(vurl, output_path)
         if status in ("FAILED", "ERROR"):
             raise ValueError(f"seedance failed: {str(sr.json())[:200]}")
@@ -437,12 +451,13 @@ def _animate_veo(image_path: str, motion_prompt: str, duration: int, output_path
             uri = _find_video_uri(data)
             if not uri:
                 raise ValueError(f"veo: no video uri in response: {str(data)[:300]}")
-            sep = "&" if "?" in uri else "?"
-            # Gemini Veo download URL must carry the key as a header, not a query
-            # parameter, to avoid leaking the key into proxy/server logs.
-            return _download_to(
-                f"{uri}{sep}key={api_key}", output_path, headers={"x-goog-api-key": api_key}
-            )
+            try:
+                assert_safe_download_url(uri)
+            except ValueError as guard_err:
+                raise ValueError(f"veo i2v: {guard_err}") from guard_err
+            # Authenticate via header only — never embed the key in the URL so it
+            # doesn't leak into proxy/CDN/server access logs.
+            return _download_to(uri, output_path, headers={"x-goog-api-key": api_key})
     raise TimeoutError(f"veo i2v timeout after {max_wait}s")
 
 

@@ -1,1 +1,0 @@
-C:\Users\Nitro\AppData\Local\Programs\Python\Python312\python.exe: can't open file 'C:\\Users\\Nitro\\Desktop\\MoneyPrinterTurbo\\tempextract_pixabay.py': [Errno 2] No such file or directory

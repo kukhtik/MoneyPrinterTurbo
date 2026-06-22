@@ -52,20 +52,26 @@ def get_application() -> FastAPI:
 
 app = get_application()
 
-# Configures the CORS middleware for the FastAPI app
+# Configures the CORS middleware for the FastAPI app.
+# Default is [] (deny all cross-origin) — set CORS_ALLOWED_ORIGINS to a
+# comma-separated list of allowed origins for browser/UI access.
+# allow_credentials=False because this app uses header-based API-key auth,
+# not cookies; pairing credentials=True with a broad origin list is unsafe.
 cors_allowed_origins_str = os.getenv("CORS_ALLOWED_ORIGINS", "")
-origins = cors_allowed_origins_str.split(",") if cors_allowed_origins_str else ["*"]
+origins = [o.strip() for o in cors_allowed_origins_str.split(",") if o.strip()] if cors_allowed_origins_str else []
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 task_dir = utils.task_dir()
+# html=False: task dir is a media store, not an HTML app, so don't serve index.html
+# follow_symlink removed: prevents symlink traversal out of the task directory
 app.mount(
-    "/tasks", StaticFiles(directory=task_dir, html=True, follow_symlink=True), name=""
+    "/tasks", StaticFiles(directory=task_dir, html=False), name=""
 )
 
 public_dir = utils.public_dir()
