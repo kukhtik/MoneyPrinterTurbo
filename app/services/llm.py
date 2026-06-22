@@ -1337,21 +1337,34 @@ def generate_video_topics(niche: str, count: int = 10, language: str = "English"
 def generate_documentary_script(title: str, source_text: str, language: str = "English") -> str:
     """Factual micro-documentary narration grounded STRICTLY in the sourced text.
     Does not invent names/dates/numbers/events that are not in the source."""
-    prompt = (
-        f"You are an elite short-documentary writer. From the SOURCED FACTS below write the "
-        f"voiceover for a 40-55 second vertical short (85-130 words) in {language} about: {title}.\n\n"
-        f"WRITING RULES:\n"
-        f"1. ONE clear angle - pick the single most surprising or dramatic TRUE thing here. The "
-        f"viewer must instantly grasp WHAT this is and WHY it is astonishing.\n"
-        f"2. Hook - open with a punchy concrete fact (a number, a stake, a paradox). Never 'Imagine'.\n"
-        f"3. Coherent build - every sentence advances the SAME story; no disconnected fact-dump.\n"
-        f"4. Payoff - end on one striking, memorable line.\n"
-        f"5. STRICTLY faithful - use ONLY facts present in the source. Do NOT invent or guess names, "
-        f"dates, numbers, capabilities or events. If a detail is not in the source, leave it out.\n"
-        f"6. Short spoken sentences, vivid but plain. No markdown, no labels.\n"
-        f"Return ONLY the narration text.\n\n"
-        f"## Sourced facts (Wikipedia)\n{source_text[:2600]}"
-    )
+    src = source_text[:2600]
+    _override = None
+    try:
+        from app.services import prompts as _ps
+        _override = _ps.get_prompt("documentary")
+    except Exception:
+        _override = None
+    if _override:
+        try:
+            prompt = _override.format(title=title, source_text=src, language=language)
+        except Exception:
+            _override = None
+    if not _override:
+        prompt = (
+            f"You are an elite short-documentary writer. From the SOURCED FACTS below write the "
+            f"voiceover for a 40-55 second vertical short (85-130 words) in {language} about: {title}.\n\n"
+            f"WRITING RULES:\n"
+            f"1. ONE clear angle - pick the single most surprising or dramatic TRUE thing here. The "
+            f"viewer must instantly grasp WHAT this is and WHY it is astonishing.\n"
+            f"2. Hook - open with a punchy concrete fact (a number, a stake, a paradox). Never 'Imagine'.\n"
+            f"3. Coherent build - every sentence advances the SAME story; no disconnected fact-dump.\n"
+            f"4. Payoff - end on one striking, memorable line.\n"
+            f"5. STRICTLY faithful - use ONLY facts present in the source. Do NOT invent or guess names, "
+            f"dates, numbers, capabilities or events. If a detail is not in the source, leave it out.\n"
+            f"6. Short spoken sentences, vivid but plain. No markdown, no labels.\n"
+            f"Return ONLY the narration text.\n\n"
+            f"## Sourced facts (Wikipedia)\n{src}"
+        )
     return _generate_response(prompt).strip()
 
 
@@ -1398,19 +1411,32 @@ def review_storyboard(video_subject: str, source_text: str, scenes: list, style_
         )
     except Exception:
         return scenes
-    prompt = (
-        f"You are a fact-checker and art director for a historical short documentary about "
-        f"'{video_subject}'. Review the storyboard JSON and FIX each image_prompt:\n"
-        f"1. ACCURACY: remove anything that contradicts the facts/narration or the correct era and "
-        f"nation; no anachronisms, no invented or wrong-looking hardware; keep it period-correct.\n"
-        f"2. STYLE: every image_prompt must clearly carry this visual style and not drift: {style_hint}.\n"
-        f"3. HIDE AI WEAKNESS: if a prompt shows a hard-to-render specific (aircraft, machinery, weapon, "
-        f"recognizable face) as a clear centered hero shot, rewrite it as a silhouette, dramatic angle, "
-        f"partial/cropped view, from behind, through smoke/haze, or an environmental/reaction shot.\n"
-        f"Keep the SAME number of scenes and the SAME JSON schema (array of objects with string fields "
-        f'"image_prompt" and "motion_prompt"). Return ONLY the corrected JSON array.\n\n'
-        f"## Facts / narration\n{source_text[:1500]}\n\n## Storyboard\n{scenes_json}"
-    )
+    src = source_text[:1500]
+    _override = None
+    try:
+        from app.services import prompts as _ps
+        _override = _ps.get_prompt("review")
+    except Exception:
+        _override = None
+    if _override:
+        try:
+            prompt = _override.format(video_subject=video_subject, style_hint=style_hint, source_text=src, scenes_json=scenes_json)
+        except Exception:
+            _override = None
+    if not _override:
+        prompt = (
+            f"You are a fact-checker and art director for a historical short documentary about "
+            f"'{video_subject}'. Review the storyboard JSON and FIX each image_prompt:\n"
+            f"1. ACCURACY: remove anything that contradicts the facts/narration or the correct era and "
+            f"nation; no anachronisms, no invented or wrong-looking hardware; keep it period-correct.\n"
+            f"2. STYLE: every image_prompt must clearly carry this visual style and not drift: {style_hint}.\n"
+            f"3. HIDE AI WEAKNESS: if a prompt shows a hard-to-render specific (aircraft, machinery, weapon, "
+            f"recognizable face) as a clear centered hero shot, rewrite it as a silhouette, dramatic angle, "
+            f"partial/cropped view, from behind, through smoke/haze, or an environmental/reaction shot.\n"
+            f"Keep the SAME number of scenes and the SAME JSON schema (array of objects with string fields "
+            f'"image_prompt" and "motion_prompt"). Return ONLY the corrected JSON array.\n\n'
+            f"## Facts / narration\n{src}\n\n## Storyboard\n{scenes_json}"
+        )
     resp = _generate_response(prompt)
     fixed = _parse_scene_objects(resp)
     out = [

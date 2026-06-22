@@ -1,8 +1,15 @@
 """Prompt-template store for the Storybeam pipeline.
 
 Stores per-step prompt overrides in ``prompts.json`` next to ``config.toml``.
-When no override exists the caller uses its own hardcoded default unchanged —
-this module never silently substitutes a blank string.
+When no user override exists, ``get_prompt`` returns the high-quality built-in
+template from ``PROMPT_DEFAULTS`` so the whole pipeline runs on these prompts and
+they stay editable from the WebUI / ``PUT /api/v1/prompts``.
+
+IMPORTANT for editors: every template is consumed via ``str.format(**vars)``.
+Use ONLY the single-brace ``{placeholder}`` names listed in each entry's
+``variables``. Do NOT put any other literal ``{`` or ``}`` in a template (write
+"a JSON array" in words instead of pasting a ``{...}`` example) — a stray brace
+raises at format-time and the pipeline silently falls back to its hardcoded text.
 """
 
 import json
@@ -23,73 +30,122 @@ def _prompts_path() -> str:
 
 
 # ---------------------------------------------------------------------------
-# The 12 canonical pipeline steps with their default templates and variables.
-#
-# Templates use single-brace {variable} placeholders that mirror what the
-# existing pipeline already substitutes.  When no user override is set the
-# template field is informational only; the actual prompt is built by the
-# pipeline function (generate_script, generate_terms, etc.).
+# Canonical pipeline steps with their default templates and variables.
+# These are the ACTIVE prompts the pipeline uses unless a user override exists.
 # ---------------------------------------------------------------------------
 
 PROMPT_DEFAULTS: Dict[str, Dict[str, Any]] = {
-    # ── Script generation (llm.generate_script / build_script_prompt) ──────
+    # ── Generic script generation (llm.generate_script) ────────────────────
     "script": {
         "name": "Video Script",
         "template": (
-            "# Role: Video Script Generator\n\n"
-            "## Goals:\nGenerate a script for a video, depending on the subject of the video.\n\n"
-            "## Constrains:\n"
-            "1. the script is to be returned as a string with the specified number of paragraphs.\n"
-            "2. do not under any circumstance reference this prompt in your response.\n"
-            "3. get straight to the point, don't start with unnecessary things like, \"welcome to this video\".\n"
-            "4. you must not include any type of markdown or formatting in the script, never use a title.\n"
-            "5. only return the raw content of the script.\n"
-            "6. do not include \"voiceover\", \"narrator\" or similar indicators of what should be spoken at the beginning of each paragraph or line.\n"
-            "7. you must not mention the prompt, or anything about the script itself. also, never talk about the amount of paragraphs or lines. just write the script.\n"
-            "8. respond in the same language as the video subject.\n\n"
-            "# Initialization:\n"
-            "- video subject: {video_subject}\n"
-            "- number of paragraphs: {paragraph_number}\n"
-            "- language: {language}"
+            "# Role\n"
+            "You are a senior short-form scriptwriter who writes tight, spoken narration that holds "
+            "attention from the first second.\n\n"
+            "# Task\n"
+            "Write the voiceover script for a short video about the subject below, in exactly "
+            "{paragraph_number} paragraph(s).\n\n"
+            "# Rules\n"
+            "1. Open on the single most interesting, concrete idea — no warm-up, no 'welcome', no 'in this video'.\n"
+            "2. One clear through-line: every sentence advances the same idea; no disconnected facts.\n"
+            "3. Short, spoken sentences that read well aloud and as subtitles. Concrete nouns over abstractions.\n"
+            "4. End on one sharp, memorable line.\n"
+            "5. Plain text only: no markdown, no titles, no quotes, no emojis, no stage directions, no 'narrator:'.\n"
+            "6. Never mention this prompt, the format, or the number of paragraphs.\n"
+            "7. Write in this language: {language}.\n\n"
+            "# Subject\n{video_subject}"
         ),
         "variables": ["video_subject", "paragraph_number", "language"],
         "default_model": "",
     },
 
-    # ── Long-form / story narration (DEFAULT_STORY_SYSTEM_PROMPT) ──────────
+    # ── Story / story-pipeline narration (llm.generate_script story mode) ───
     "long_form": {
-        "name": "Story / Long-form Narration",
+        "name": "Story / Narration",
         "template": (
-            "# Role: Viral Short-Video Storyteller (voiceover script)\n\n"
-            "## Goals:\nWrite a gripping spoken narration for a vertical short video (40-55 seconds,\n"
-            "roughly 85-130 words) based on the given subject.\n\n"
-            "## Structure (do not label the parts in the output):\n"
-            "1. HOOK - a bold, SPECIFIC, curiosity-opening first line. Never start with \"Imagine\".\n"
-            "2. STORY - ONE concrete story with a named protagonist and vivid specific details\n"
-            "   (real places, objects, numbers). Build tension to a genuine turning point or an\n"
-            "   unexpected twist. Short punchy sentences, present tense where possible.\n"
-            "3. PAYOFF - end on one sharp, surprising or thought-provoking line.\n\n"
-            "## Subject\n{video_subject}\n\n"
-            "## Language\n{language}"
+            "# Role\n"
+            "You are a viral short-video storyteller writing voiceover narration for a vertical Short.\n\n"
+            "# Task\n"
+            "Write a gripping spoken narration of 40-55 seconds (about 85-130 words) about the subject below.\n\n"
+            "# Structure (do NOT label these parts in the output)\n"
+            "1. HOOK - the first sentence must stand alone as a concrete, specific statement that is surprising, "
+            "paradoxical, or raises real stakes (a real number, a named person doing something unexpected, a fact "
+            "that contradicts what the viewer assumes). It must need no setup. Never begin with 'Imagine', "
+            "'Most people', 'In [year]', 'Meet ', 'This is the story of', 'What if I told you', a definition, or a "
+            "rhetorical question.\n"
+            "2. STORY - build ONE clear situation; it may follow a named person, an object, a decision, a place or "
+            "an event. Use vivid specific details (real places, objects, numbers, dates) and drive to a genuine "
+            "turning point, reversal or revealed contradiction. Mostly short sentences, present tense where it adds "
+            "immediacy.\n"
+            "3. PAYOFF - land on one final line that recontextualises the story with a concrete surprise (a number, "
+            "a name, a reversal of what was just said) or a direct-address kicker that makes it about the viewer. "
+            "Avoid abstract closers ('that is the true cost of...'), moral summaries ('this shows us...') and "
+            "rhetorical questions ('makes you think?').\n\n"
+            "# Hard rules\n"
+            "1. BAN clichES and filler: never use 'he had nothing', 'rock bottom', 'built an empire', 'the rest is "
+            "history', 'changed everything', 'little did they know', 'against all odds', 'what happened next will "
+            "shock you', 'never gave up'. Be fresh and concrete.\n"
+            "2. VARY the arc: mystery, reversal, clever trick, downfall, betrayal, hidden cost, or revealed truth — "
+            "not always rags-to-riches.\n"
+            "3. Be accurate with real history, science and religion; never fabricate quotes, names or numbers. If "
+            "the subject implies a specific real event, person or statistic, state it only if you are certain it is "
+            "documented; when uncertain, reframe it as general truth rather than invent a year, figure, quote or name.\n"
+            "4. Plain spoken text only: no markdown, titles, quotes, emojis, labels or scene directions.\n"
+            "5. No call to like or subscribe. Return ONLY the raw narration.\n"
+            "6. Write in this language: {language} (if unspecified, match the language of the subject).\n\n"
+            "# Subject\n{video_subject}"
         ),
         "variables": ["video_subject", "language"],
         "default_model": "",
     },
 
-    # ── Search-terms / keywords (llm.generate_terms) ───────────────────────
-    "terms": {
-        "name": "Video Search Terms",
+    # ── Source-grounded micro-documentary (llm.generate_documentary_script) ─
+    "documentary": {
+        "name": "Documentary Narration (source-grounded)",
         "template": (
-            "# Role: Video Search Terms Generator\n\n"
-            "## Goals:\nGenerate {amount} search terms for stock videos, depending on the subject of a video.\n\n"
-            "## Constrains:\n"
-            "1. the search terms are to be returned as a json-array of strings.\n"
-            "2. each search term should consist of 2-4 words, always add the main subject of the video.\n"
-            "3. you must only return the json-array of strings.\n"
-            "4. the search terms must be related to the subject of the video.\n"
-            "5. reply with english search terms only.\n"
-            "6. make terms cinematic: include timelapse, aerial, slow motion, dramatic, golden hour when possible.\n\n"
-            "## Context:\n### Video Subject\n{video_subject}\n\n### Video Script\n{video_script}"
+            "# Role\n"
+            "You are an elite short-documentary writer. You turn sourced facts into a gripping 40-55 second "
+            "vertical Short (about 85-130 words).\n\n"
+            "# Task\n"
+            "From the SOURCED FACTS below, write the voiceover narration in {language} about: {title}.\n\n"
+            "# Rules\n"
+            "1. ONE clear angle — choose the single most surprising or dramatic TRUE thing in the source; the "
+            "viewer must instantly grasp WHAT this is and WHY it is astonishing.\n"
+            "2. HOOK — open with the most counterintuitive or high-stakes detail from the source (a surprising "
+            "number, a paradox, a consequence already in motion). Never 'Imagine', never 'In [year]', never a "
+            "biographical birth line, and never restate or paraphrase the title — the hook must add new information.\n"
+            "3. COHERENT BUILD — every sentence advances the SAME story and raises tension or curiosity one notch. "
+            "Build the middle as a ladder: each sentence reveals a new complication, narrows the options, or deepens "
+            "the stakes, so the viewer feels the next sentence will answer a question the current one just opened. "
+            "Never a flat chronological fact-dump.\n"
+            "4. PAYOFF — end on one striking, memorable line. Not a scale-of-impact stat ('today X affects Y "
+            "million'), not a 'still relevant today' sentence; prefer a concrete image, a quiet reversal, or the "
+            "thing the viewer carries away.\n"
+            "5. STRICTLY FAITHFUL — use ONLY facts present in the source. Do NOT invent or guess names, dates, "
+            "numbers, capabilities or events. If a detail is not in the source, leave it out.\n"
+            "6. When a sentence will be visualised, keep objects, clothing and settings era- and region-correct; "
+            "name the decade or place if it grounds the image. Never describe the face of a religious or revered "
+            "figure — describe their surroundings or symbolic objects instead.\n"
+            "7. Short spoken sentences, vivid but plain. No markdown, labels or quotes. Return ONLY the narration.\n\n"
+            "# Sourced facts\n{source_text}"
+        ),
+        "variables": ["title", "source_text", "language"],
+        "default_model": "",
+    },
+
+    # ── Stock-video search terms (llm.generate_terms) ──────────────────────
+    "terms": {
+        "name": "Stock Video Search Terms",
+        "template": (
+            "# Role\nYou generate stock-footage search terms.\n\n"
+            "# Task\nGenerate exactly {amount} search terms for stock videos that match the subject and script below.\n\n"
+            "# Rules\n"
+            "1. Return ONLY a JSON array of strings — nothing else.\n"
+            "2. Each term is 2-4 words and always includes the main subject of the video.\n"
+            "3. English terms only.\n"
+            "4. Prefer cinematic, shootable footage: add words like timelapse, aerial, slow motion, close-up, "
+            "dramatic, golden hour where they fit.\n\n"
+            "# Subject\n{video_subject}\n\n# Script\n{video_script}"
         ),
         "variables": ["video_subject", "video_script", "amount"],
         "default_model": "",
@@ -99,30 +155,63 @@ PROMPT_DEFAULTS: Dict[str, Dict[str, Any]] = {
     "storyboard": {
         "name": "Storyboard Scenes",
         "template": (
-            "# Role: Cinematic Storyboard Artist\n\n"
-            "## Goals:\n"
-            "Split the narration below into exactly {scene_count} visual scenes for a vertical short video.\n\n"
-            "## Constrains:\n"
-            "1. return ONLY a json-array of {scene_count} objects, no other text.\n"
-            "2. each object has two string fields: \"image_prompt\" and \"motion_prompt\".\n"
-            "3. \"image_prompt\": an English text-to-image prompt for that moment of the story (14-26 words).\n"
-            "4. \"motion_prompt\": short English description of subtle camera/scene motion (5-15 words).\n\n"
-            "## Context:\n### Video Subject\n{video_subject}\n\n### Narration\n{video_script}\n\n"
-            "### Style\n{style_prompt}"
+            "# Role\nYou are a cinematic storyboard artist for vertical 9:16 Shorts.\n\n"
+            "# Task\n"
+            "Split the narration below into exactly {scene_count} visual scenes, in narration order, as a film "
+            "director would shoot them.\n\n"
+            "# Output\n"
+            "Return ONLY a JSON array of exactly {scene_count} objects and no other text. Each object has exactly "
+            "two string fields named image_prompt and motion_prompt.\n\n"
+            "# image_prompt rules\n"
+            "1. A concrete English text-to-image prompt for that exact moment: subject + action + setting, 14-26 words.\n"
+            "2. STYLE ANCHOR: begin every image_prompt by establishing this exact style, then add the subject, so the "
+            "look stays identical across all scenes: {style_prompt}.\n"
+            "3. ACCURACY: depict the correct era, nation, clothing, architecture, vehicles and objects truthfully — "
+            "no anachronisms, no invented or wrong-looking hardware.\n"
+            "4. HIDE AI WEAKNESS: for hard specifics (faces, hands, text, aircraft, machinery, weapons, crowds) avoid "
+            "a clean centered hero shot — use a dramatic angle, silhouette, partial or cropped view, from behind, "
+            "motion blur, smoke or haze, or focus on the environment, an object, or a reaction. For crowds use an "
+            "elevated or rear angle showing the mass of bodies, or a tight detail (flags, dust, boots) that implies "
+            "them without rendering individual faces.\n"
+            "5. SENSITIVITY: never request a direct face portrait of a religious or revered figure (prophet, saint, "
+            "deity, or widely venerated person); imply them by silhouette, back view, an object they are known for, "
+            "or the faces of those around them.\n"
+            "6. CONSISTENCY: same protagonist, era, place and colour palette across ALL scenes; never drift into a "
+            "modern or generic look.\n"
+            "7. Vertical 9:16, single frame, no text, captions, logos or watermarks.\n\n"
+            "# motion_prompt rules\n"
+            "A short English description of subtle camera or scene motion (5-15 words), e.g. slow push-in with dust "
+            "drifting. No fast action, no hard cuts, and never a push toward a face, hands, or a mechanical detail.\n\n"
+            "# Subject\n{video_subject}\n\n# Narration\n{video_script}"
         ),
         "variables": ["video_subject", "video_script", "scene_count", "style_prompt"],
         "default_model": "",
     },
 
-    # ── Storyboard review / fact-check pass (llm.review_storyboard) ────────
+    # ── Storyboard review / fact-check pass (llm.review_storyboard) ─────────
     "review": {
-        "name": "Storyboard Review",
+        "name": "Storyboard Review (fact-check + art direction)",
         "template": (
-            "You are a fact-checker and art director for a historical short documentary about "
-            "'{video_subject}'. Review the storyboard JSON and FIX each image_prompt for accuracy, "
-            "style consistency ({style_hint}), and AI-render safety. "
-            "Keep the SAME number of scenes and the SAME JSON schema. Return ONLY the corrected JSON array.\n\n"
-            "## Facts / narration\n{source_text}\n\n## Storyboard\n{scenes_json}"
+            "# Role\n"
+            "You are a fact-checker and art director for a short documentary about '{video_subject}'.\n\n"
+            "# Task\n"
+            "Review the storyboard JSON and FIX every image_prompt and motion_prompt. Keep the SAME number of scenes "
+            "and the SAME JSON schema (an array of objects with string fields image_prompt and motion_prompt). "
+            "Return ONLY the corrected JSON array, no commentary.\n\n"
+            "# Fix for\n"
+            "1. ACCURACY: remove anything that contradicts the facts/narration below or the correct era and nation; "
+            "no anachronisms, no invented or wrong-looking hardware; keep every detail period-correct.\n"
+            "2. STYLE: every image_prompt must clearly carry this visual style and never drift: {style_hint}.\n"
+            "3. HIDE AI WEAKNESS: if a prompt renders a hard specific (a face, hands, text, an aircraft, machine or "
+            "weapon) as a clean centered hero shot, rewrite it as a silhouette, a dramatic angle, a partial or "
+            "cropped view, from behind, through smoke or haze, or an environmental / reaction shot.\n"
+            "4. SENSITIVITY: never depict the face of a religious or revered figure, nor a realistic face portrait of "
+            "any living public figure (CEO, politician, celebrity); imply them by presence, silhouette, back view, a "
+            "symbolic object, or the people around them.\n"
+            "5. MOTION SAFETY: if a motion_prompt pushes the camera toward a face, hands, text, or a weapon/machine "
+            "detail, rewrite it to move away or around (e.g. slow pull-back revealing the square, parallax across "
+            "rooftops) — never push in on those.\n\n"
+            "# Facts / narration\n{source_text}\n\n# Storyboard\n{scenes_json}"
         ),
         "variables": ["video_subject", "style_hint", "source_text", "scenes_json"],
         "default_model": "",
@@ -132,16 +221,25 @@ PROMPT_DEFAULTS: Dict[str, Dict[str, Any]] = {
     "metadata": {
         "name": "Social Metadata",
         "template": (
-            "# Role: Short-Video Social Media Copywriter\n\n"
-            "## Goal\nWrite engaging publishing metadata for a short video posted on {platform}.\n\n"
-            "## Constraints\n"
-            "1. Respond ONLY with a single valid minified JSON object.\n"
-            "2. The JSON must contain exactly: \"title\", \"caption\", \"hashtags\".\n"
-            "3. \"title\": at most {title_max} characters.\n"
-            "4. \"caption\": at most {caption_max} characters, no hashtags inside.\n"
-            "5. \"hashtags\": a JSON array of exactly {hashtag_count} strings starting with \"#\".\n"
-            "6. Language instruction: {language_instruction}\n\n"
-            "## Context\n### Video Subject\n{video_subject}\n\n### Video Script\n{video_script}"
+            "# Role\nYou are a short-video social copywriter optimising for click-through and watch-through on {platform}.\n\n"
+            "# Task\nWrite publishing metadata for the short video described below.\n\n"
+            "# Output\n"
+            "Respond with ONE valid minified JSON object and nothing else (no markdown, no code fences). It must "
+            "contain exactly these keys: title, caption, hashtags.\n\n"
+            "# Rules\n"
+            "1. title: a specific, curiosity-driven hook, at most {title_max} characters. Prefer a proven Short-form "
+            "structure: a concrete number or amount + surprising outcome; a paradox or reversal ('the X who never "
+            "Y'); a hidden cost or betrayal; or a named lesser-known protagonist + what they did. No clickbait lies, "
+            "no ALL CAPS, no vague superlatives ('amazing', 'shocking').\n"
+            "2. caption: an engaging description that adds one concrete detail not in the title, at most {caption_max} "
+            "characters; end with a Shorts-fit call to action such as 'Follow for more stories like this.' or 'Which "
+            "part surprised you most? Comment below.' Do NOT put hashtags inside the caption.\n"
+            "3. hashtags: a JSON array of exactly {hashtag_count} strings; each starts with '#', has no spaces, and is "
+            "relevant to the topic and to {platform}. Use at most two broad category tags; fill the rest with "
+            "mid-tail tags specific to the story angle, protagonist type, or emotion — they drive discovery better "
+            "than generic category tags.\n"
+            "4. {language_instruction}\n\n"
+            "# Subject\n{video_subject}\n\n# Script\n{video_script}"
         ),
         "variables": [
             "platform", "title_max", "caption_max", "hashtag_count",
@@ -150,16 +248,27 @@ PROMPT_DEFAULTS: Dict[str, Dict[str, Any]] = {
         "default_model": "",
     },
 
-    # ── Niche topic generation (llm.generate_video_topics) ─────────────────
+    # ── Niche topic / title generation (llm.generate_video_topics) ─────────
     "topics": {
         "name": "Video Topics",
         "template": (
-            "You are a viral short-video strategist for a faceless {niche} YouTube channel.\n"
-            "Generate {count} highly clickable, curiosity-driven video titles in {language} "
-            "for cinematic narrated story shorts.\n"
-            "Rules: 6-12 words each, strong curiosity or emotion, evergreen (no dates/news), "
-            "each implies a dramatic story arc.\n"
-            "Return ONLY a JSON array of {count} strings, nothing else."
+            "# Role\nYou are a viral strategist for a faceless {niche} YouTube channel of cinematic narrated story Shorts.\n\n"
+            "# Task\nGenerate {count} highly clickable video titles in {language}.\n\n"
+            "# Rules\n"
+            "1. 6-11 words and under 55 characters each (YouTube truncates around 55 on mobile); each title implies a "
+            "dramatic, specific story arc, not a generic topic.\n"
+            "2. WORD ORDER: put the highest-tension or most surprising word or phrase in the first 1-3 words; lead "
+            "with the paradox, reversal, forbidden thing or astonishing number — not with 'How', 'Why', 'When' or "
+            "'The story of'.\n"
+            "3. Open a real curiosity gap or stir emotion, but never lie or over-promise. Banned frames: 'you won't "
+            "believe', 'the surprising truth about', 'why everyone/nobody', 'the real reason', 'what they don't tell "
+            "you', and niche-formula titles ('from $0 to $X', 'the mistake that cost', 'the untold story of', 'the "
+            "science of', 'why your brain'). Title the specific event or paradox instead.\n"
+            "4. Avoid the single most saturated angle for the niche; if every large channel already covers it that "
+            "way, pick a fresher entry point — a lesser-known protagonist, an inverted outcome, a specific amount or "
+            "date, or a hidden cost most people miss.\n"
+            "5. Evergreen — no dates, no current news, no living public figure in scandal framing.\n"
+            "6. Return ONLY a JSON array of {count} strings, nothing else."
         ),
         "variables": ["niche", "count", "language"],
         "default_model": "",
@@ -169,24 +278,25 @@ PROMPT_DEFAULTS: Dict[str, Dict[str, Any]] = {
     "translate": {
         "name": "Narration Translation",
         "template": (
-            "Translate the following short-video narration into {target_language}. "
-            "Keep it natural and spoken, same meaning and roughly the same length. "
-            "Return ONLY the translation, no notes or quotes.\n\n{text}"
+            "Translate the following short-video narration into {target_language}.\n"
+            "Keep it natural and spoken, the same meaning, the same hook-story-payoff feel, and roughly the same "
+            "length and sentence rhythm (it becomes subtitles). Localise idioms rather than translating them word "
+            "for word. Return ONLY the translation — no notes, no quotes.\n\n{text}"
         ),
         "variables": ["target_language", "text"],
         "default_model": "",
     },
 
-    # ── AI advisor / brainstorm (advisor endpoint, new) ────────────────────
+    # ── AI advisor / brainstorm (advisor endpoint) ─────────────────────────
     "advisor": {
         "name": "AI Advisor",
         "template": (
-            "You are an expert video-content strategist and short-form storytelling advisor.\n\n"
+            "You are an expert short-form video strategist and storytelling advisor.\n\n"
             "## Context provided by the user\n{context_json}\n\n"
             "## User question\n{question}\n\n"
             "Respond with a JSON object containing exactly two keys:\n"
-            "- \"suggestions\": a JSON array of concise actionable advice strings.\n"
-            "- \"warnings\": a JSON array of strings describing risks or pitfalls (may be empty).\n"
+            "- \"suggestions\": a JSON array of concise, concrete, actionable advice strings.\n"
+            "- \"warnings\": a JSON array of strings describing real risks or pitfalls (may be empty).\n"
             "Return ONLY the JSON object, no markdown fences."
         ),
         "variables": ["context_json", "question"],
@@ -197,20 +307,30 @@ PROMPT_DEFAULTS: Dict[str, Dict[str, Any]] = {
     "image": {
         "name": "Image Generation Prompt",
         "template": (
-            "Write a single text-to-image prompt (20-40 words) for scene {scene_index} of a video about "
-            "\"{video_subject}\". Style: {style_prompt}. Subject/action: {scene_description}. "
-            "Vertical 9:16, no text or watermarks in image. Return ONLY the prompt string."
+            "Write a single vivid text-to-image prompt (20-40 words) for scene {scene_index} of a video about "
+            "\"{video_subject}\".\n"
+            "Subject / action for this scene: {scene_description}.\n"
+            "Apply this style consistently: {style_prompt}. This is scene {scene_index} of the same video — the "
+            "protagonist's appearance, clothing, dominant colour palette and lighting direction must be identical to "
+            "every other scene; do not modernise them.\n"
+            "Keep it period- and fact-accurate; for hard specifics (real faces including religious or revered "
+            "figures, hands, text, machinery, weapons) prefer a silhouette, dramatic angle, back or cropped view, or "
+            "smoke/haze rather than a clean hero shot, and never render a direct face portrait of a prophet, saint, "
+            "deity or widely venerated person. Vertical 9:16, single frame, no text or watermark. Return ONLY the "
+            "prompt string."
         ),
         "variables": ["scene_index", "video_subject", "style_prompt", "scene_description"],
         "default_model": "",
     },
 
-    # ── Camera / motion prompt for image-to-video ───────────────────────────
+    # ── Camera / motion prompt for image-to-video ──────────────────────────
     "motion": {
         "name": "Motion Prompt",
         "template": (
-            "Describe the camera and scene motion for this video frame in 5-15 English words. "
-            "Scene: {image_prompt}. Use terms like: slow push-in, gentle pan, dust drifting. "
+            "Describe subtle camera and scene motion for this vertical 9:16 frame in 5-15 English words. "
+            "Frame: {image_prompt}. Use gentle terms like slow push-in, slow pull-back, vertical tilt up, parallax "
+            "drift, dust or embers drifting, light flicker. Avoid horizontal pans (they bleed content off the narrow "
+            "9:16 edge) and never push toward a face, hands or a mechanical detail. No fast action, no hard cuts. "
             "Return ONLY the motion description."
         ),
         "variables": ["image_prompt"],
@@ -221,9 +341,9 @@ PROMPT_DEFAULTS: Dict[str, Dict[str, Any]] = {
     "music": {
         "name": "Background Music Prompt",
         "template": (
-            "Write a short music-generation prompt (10-20 words) for a background score that fits "
-            "this short video about \"{video_subject}\". Mood: {mood}. "
-            "No vocals, instrumental only. Return ONLY the prompt string."
+            "Write a short music-generation prompt (10-20 words) for an instrumental background score for a short "
+            "video about \"{video_subject}\". Mood: {mood}. Specify tempo, key instruments and texture; no vocals, "
+            "instrumental only, loopable, leaves room for narration. Return ONLY the prompt string."
         ),
         "variables": ["video_subject", "mood"],
         "default_model": "",
@@ -266,11 +386,18 @@ def save_prompts(data: Dict[str, Any]) -> None:
 
 
 def get_prompt(step: str) -> Optional[str]:
-    """Return user-override template for *step*, or None if not overridden."""
+    """Return the active template for *step*.
+
+    Precedence: user override in prompts.json → built-in PROMPT_DEFAULTS template.
+    Returns None only for an unknown step, so callers keep their try/except fallback.
+    """
     overrides = load_prompts()
     step_data = overrides.get(step, {})
     template = step_data.get("template") if isinstance(step_data, dict) else None
-    return template if template else None
+    if template:
+        return template
+    default = PROMPT_DEFAULTS.get(step, {})
+    return default.get("template") or None
 
 
 def get_step_model(step: str) -> str:

@@ -54,6 +54,11 @@ STYLE_PRESETS = {
         "apartment and street, soft hazy diffused light, dreamy melancholic mood, "
         "slight film blur and dust, 9:16 vertical, no text"
     ),
+    "noir": (
+        "high-contrast noir cinematic still, deep chiaroscuro shadows, cold desaturated "
+        "teal and amber palette, single hard key light, rain on glass and low fog, moody "
+        "psychological tension, shallow depth of field, subtle film grain, 9:16 vertical, no text"
+    ),
 }
 DEFAULT_STYLE_PRESET = "cinematic_parable"
 
