@@ -162,16 +162,18 @@ async def _reply(update: Update, text: str, reply_markup=None, parse_mode=None) 
         await update.message.reply_text(**kwargs)
 
 
-def _task_state_label(state: int) -> str:
+def _task_state_label(state) -> str:
+    # Normalise: Redis may return the state as a string (e.g. "-1", "1", "4").
+    try:
+        state = int(state)
+    except (TypeError, ValueError):
+        pass
     labels = {
-        0: "⏳ В очереди",
-        1: "🔄 В обработке",
-        2: "✅ Готово",
-        3: "❌ Ошибка",
-        4: "🗑 Удалено",
-        -1: "⚠️ Неизвестно",
+        -1: "❌ Ошибка",          # TASK_STATE_FAILED
+        1:  "✅ Готово",           # TASK_STATE_COMPLETE
+        4:  "🔄 В обработке",     # TASK_STATE_PROCESSING
     }
-    return labels.get(state, f"Состояние {state}")
+    return labels.get(state, f"⏳ Состояние {state}")
 
 
 # ------------------------------------------------------------------ #
@@ -529,12 +531,17 @@ async def _poll_task(
             )
             return
 
-        state = task.get("state", -1)
+        # Normalise state: Redis may return it as a string.
+        raw_state = task.get("state", -1)
+        try:
+            state = int(raw_state)
+        except (TypeError, ValueError):
+            state = raw_state
         progress = task.get("progress", 0)
         stage = task.get("stage", "")
 
-        if state == 2:
-            # Completed
+        if state == 1:
+            # TASK_STATE_COMPLETE
             videos = task.get("videos", []) or task.get("combined_videos", [])
             video_url = videos[0] if videos else None
 
@@ -565,7 +572,8 @@ async def _poll_task(
                 await _send_video_file(bot, chat_id, task_id, video_url)
             return
 
-        if state == 3:
+        if state == -1:
+            # TASK_STATE_FAILED
             err = task.get("error", "")
             await bot.edit_message_text(
                 chat_id=chat_id,
@@ -705,8 +713,12 @@ async def _download_and_send(update: Update, context: ContextTypes.DEFAULT_TYPE,
     if task is None:
         return
 
-    state = task.get("state", -1)
-    if state != 2:
+    raw_state = task.get("state", -1)
+    try:
+        state = int(raw_state)
+    except (TypeError, ValueError):
+        state = raw_state
+    if state != 1:  # TASK_STATE_COMPLETE
         await _reply(update, f"⏳ Задача ещё не завершена. {_task_state_label(state)}")
         return
 
