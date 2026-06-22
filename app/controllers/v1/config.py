@@ -46,8 +46,11 @@ def _safe_config_view() -> dict:
         "app": _mask_section(
             {k: v for k, v in config.app.items() if k != "api_key"}
         ),
+        "whisper": _mask_section(dict(config.whisper)),
+        "proxy": _mask_section(dict(config.proxy)),
         "azure": _mask_section(config.azure),
         "siliconflow": _mask_section(config.siliconflow),
+        "telegram": _mask_section(dict(config._cfg.get("telegram", {}))),
         "ui": dict(config.ui),
     }
 
@@ -60,7 +63,7 @@ def _safe_config_view() -> dict:
 
 _ALLOWED_KEYS = frozenset(
     {
-        # LLM / generic provider keys
+        # ── LLM / generic provider keys ──────────────────────────────────────
         "llm_provider",
         "openai_api_key",
         "openai_base_url",
@@ -71,9 +74,11 @@ _ALLOWED_KEYS = frozenset(
         "moonshot_api_key",
         "moonshot_base_url",
         "moonshot_model_name",
+        # azure LLM keys (in [app])
         "azure_api_key",
         "azure_base_url",
         "azure_model_name",
+        "azure_api_version",
         "qwen_api_key",
         "qwen_base_url",
         "qwen_model_name",
@@ -92,6 +97,7 @@ _ALLOWED_KEYS = frozenset(
         "ollama_base_url",
         "ollama_model_name",
         "g4f_model_name",
+        "enable_g4f",
         "oneapi_api_key",
         "oneapi_base_url",
         "oneapi_model_name",
@@ -100,6 +106,7 @@ _ALLOWED_KEYS = frozenset(
         "cloudflare_model_name",
         "ernie_api_key",
         "ernie_secret_key",
+        "ernie_base_url",
         "ernie_model_name",
         "minimax_api_key",
         "minimax_model_name",
@@ -112,20 +119,69 @@ _ALLOWED_KEYS = frozenset(
         "litellm_api_key",
         "litellm_base_url",
         "litellm_model_name",
-        # Azure Speech (TTS / STT)
+        # ── SiliconFlow (lives in [siliconflow] section) ──────────────────────
+        "siliconflow_api_key",
+        # ── Ollama Cloud ─────────────────────────────────────────────────────
+        "ollama_cloud_api_key",
+        "ollama_cloud_base_url",
+        "ollama_cloud_model_name",
+        # ── Azure Speech TTS / STT (lives in [azure]) ─────────────────────────
         "speech_key",
         "speech_region",
-        # SiliconFlow TTS key (lives in [siliconflow] section, not [app])
-        "siliconflow_api_key",
-        # Video stock APIs
+        # ── Whisper ──────────────────────────────────────────────────────────
+        "whisper_model_size",
+        "whisper_device",
+        "whisper_compute_type",
+        "whisper_language",
+        # ── Proxy ────────────────────────────────────────────────────────────
+        "proxy_http",
+        "proxy_https",
+        # ── Redis ────────────────────────────────────────────────────────────
+        "redis_host",
+        "redis_port",
+        "redis_db",
+        "redis_password",
+        "enable_redis",
+        # ── Pexels / Pixabay stock video API keys ─────────────────────────────
         "pexels_api_keys",
         "pixabay_api_keys",
-        # UI settings
+        # ── YouTube upload ────────────────────────────────────────────────────
+        "youtube_client_secret_file",
+        "youtube_token_file",
+        "youtube_privacy_status",
+        "youtube_category_id",
+        "youtube_tags",
+        # ── Upload-Post cross-posting ─────────────────────────────────────────
+        "upload_post_enabled",
+        "upload_post_api_key",
+        "upload_post_username",
+        "upload_post_platforms",
+        "upload_post_auto_upload",
+        # ── Telegram ─────────────────────────────────────────────────────────
+        "telegram_bot_token",
+        "telegram_enabled",
+        # ── AI Advisor ───────────────────────────────────────────────────────
+        "advisor_provider",
+        "advisor_model",
+        # ── Translate ────────────────────────────────────────────────────────
+        "translate_languages",
+        # ── Concurrency ──────────────────────────────────────────────────────
+        "max_concurrent_tasks",
+        "max_queued_tasks",
+        # ── Binary paths ─────────────────────────────────────────────────────
+        "ffmpeg_path",
+        "imagemagick_path",
+        # ── Network / server ─────────────────────────────────────────────────
+        "listen_host",
+        "listen_port",
+        "endpoint",
+        # ── UI settings ──────────────────────────────────────────────────────
         "hide_log",
         "language",
         "subtitle_position",
         "custom_position",
-        # Video defaults
+        "hide_config",
+        # ── Video / subtitle defaults ─────────────────────────────────────────
         "video_aspect",
         "voice_name",
         "voice_volume",
@@ -133,6 +189,7 @@ _ALLOWED_KEYS = frozenset(
         "bgm_type",
         "bgm_volume",
         "subtitle_enabled",
+        "subtitle_provider",
         "font_name",
         "font_size",
         "text_fore_color",
@@ -144,6 +201,11 @@ _ALLOWED_KEYS = frozenset(
         "video_count",
         "n_threads",
         "paragraph_number",
+        # ── Misc app ──────────────────────────────────────────────────────────
+        "tls_verify",
+        "edge_tts_timeout",
+        "material_directory",
+        "video_codec",
     }
 )
 
@@ -151,8 +213,11 @@ _ALLOWED_KEYS = frozenset(
 # multiple sections).
 _SECTION_MAP = [
     ("app", config.app),
+    ("whisper", config.whisper),
+    ("proxy", config.proxy),
     ("azure", config.azure),
     ("siliconflow", config.siliconflow),
+    ("telegram", config._cfg.setdefault("telegram", {})),
     ("ui", config.ui),
 ]
 
@@ -211,7 +276,19 @@ def update_config(request: Request, body: ConfigUpdateRequest):
     # in a specific section.  This avoids surfacing bare "api_key" in the API,
     # which would be ambiguous between the FastAPI auth key and siliconflow.
     _KEY_ALIASES = {
+        # SiliconFlow lives in [siliconflow] section
         "siliconflow_api_key": ("siliconflow", "api_key"),
+        # Whisper lives in [whisper] section
+        "whisper_model_size": ("whisper", "model_size"),
+        "whisper_device": ("whisper", "device"),
+        "whisper_compute_type": ("whisper", "compute_type"),
+        "whisper_language": ("whisper", "language"),
+        # Proxy lives in [proxy] section
+        "proxy_http": ("proxy", "http"),
+        "proxy_https": ("proxy", "https"),
+        # Telegram lives in [telegram] section
+        "telegram_bot_token": ("telegram", "bot_token"),
+        "telegram_enabled": ("telegram", "enabled"),
     }
 
     # Apply updates — resolve aliases first, then write to the first section

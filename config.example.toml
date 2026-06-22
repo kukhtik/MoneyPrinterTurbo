@@ -308,6 +308,11 @@ max_queued_tasks = 100
 advisor_provider = ""
 advisor_model = ""
 
+########## Translate-all (POST /api/v1/tasks/{id}/translate)
+# Default languages produced when 'languages' is not specified in the request.
+# Uses IETF language codes; make_multilang supports: en, es, pt, de, fr, ru.
+translate_languages = ["en", "ru", "es"]
+
 ########## Ollama Cloud (GET /api/v1/ollama/models)
 # OpenAI-compatible cloud inference via Ollama Cloud.
 # NOTE: The exact Ollama Cloud API endpoint and authentication scheme must be

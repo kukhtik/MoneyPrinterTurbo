@@ -13,11 +13,13 @@ from app.controllers.v1 import (
     advisor,
     batch,
     config,
+    genres,
     llm,
     lookups,
     ollama,
     prompts,
     topics,
+    translate,
     tts,
     uploads,
     video,
@@ -39,3 +41,6 @@ root_api_router.include_router(prompts.router)
 root_api_router.include_router(advisor.router)
 root_api_router.include_router(ollama.router)
 root_api_router.include_router(topics.router)
+# M1.5b — genres, translate, full config surface
+root_api_router.include_router(genres.router)
+root_api_router.include_router(translate.router)
