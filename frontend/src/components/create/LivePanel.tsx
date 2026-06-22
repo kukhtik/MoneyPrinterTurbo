@@ -9,14 +9,21 @@ import {
   IconDownload,
   IconRefresh,
 } from "@tabler/icons-react";
-import { tasksApi, translateApi, type TaskStatus } from "@/lib/api";
+import {
+  tasksApi,
+  translateApi,
+  buildStreamUrl,
+  buildDownloadUrl,
+  type BackendTask,
+} from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
-const TERMINAL_STATUSES: TaskStatus[] = ["completed", "failed", "cancelled"];
+// Backend lifecycle states (task.state field)
+const TERMINAL_STATES = ["completed", "failed", "cancelled"];
 
-function isTerminal(status: TaskStatus | undefined): boolean {
-  return status !== undefined && TERMINAL_STATUSES.includes(status);
+function isTerminal(state: string | undefined): boolean {
+  return state !== undefined && TERMINAL_STATES.includes(state);
 }
 
 interface Stage {
@@ -34,9 +41,9 @@ const STAGES: Stage[] = [
   { key: "done", label: "done", order: 5 },
 ];
 
-function getStageOrder(status: TaskStatus, progress: number): number {
-  if (status === "completed") return 5;
-  if (status === "failed" || status === "cancelled") return -1;
+function getStageOrder(state: string | undefined, progress: number): number {
+  if (state === "completed") return 5;
+  if (state === "failed" || state === "cancelled") return -1;
   if (progress < 20) return 0;
   if (progress < 40) return 1;
   if (progress < 60) return 2;
@@ -53,25 +60,56 @@ export function LivePanel({ taskId, onReset }: LivePanelProps) {
   const { t } = useTranslation();
   const logsRef = React.useRef<HTMLDivElement>(null);
 
-  const { data: task } = useQuery({
+  // translateJobId tracks the job started by POST /tasks/{id}/translate
+  const [translateJobId, setTranslateJobId] = React.useState<string | null>(null);
+
+  // Fetch task state — backend returns {status, message, data: BackendTask}
+  const { data: taskEnvelope } = useQuery({
     queryKey: ["task", taskId],
     queryFn: () => tasksApi.get(taskId!),
     enabled: taskId !== null,
-    refetchInterval: (query) =>
-      isTerminal(query.state.data?.status) ? false : 2000,
+    refetchInterval: (query) => {
+      const task = query.state.data?.data;
+      return isTerminal(task?.state) ? false : 2000;
+    },
   });
 
-  const translateMutation = useMutation({
+  const task: BackendTask | undefined = taskEnvelope?.data;
+
+  // Start a translate job: POST /tasks/{id}/translate → {job_id}
+  const translateStartMutation = useMutation({
     mutationFn: () =>
-      translateApi.translate(taskId!, { target_language: "all" }),
+      translateApi.start(taskId!, {}),
+    onSuccess: (res) => {
+      setTranslateJobId(res.data.job_id);
+    },
   });
+
+  // Poll translate job status: GET /translate/{job_id}
+  const { data: translateJobEnvelope } = useQuery({
+    queryKey: ["translate-job", translateJobId],
+    queryFn: () => translateApi.getStatus(translateJobId!),
+    enabled: translateJobId !== null,
+    refetchInterval: (query) => {
+      const job = query.state.data?.data;
+      if (!job) return 3000;
+      return job.status === "completed" || job.status === "failed" ? false : 3000;
+    },
+  });
+
+  const translateJob = translateJobEnvelope?.data;
 
   // Auto-scroll logs
   React.useEffect(() => {
     if (logsRef.current) {
       logsRef.current.scrollTop = logsRef.current.scrollHeight;
     }
-  }, [task?.logs]);
+  }, [task?.log_lines]);
+
+  // Reset translate state when task changes
+  React.useEffect(() => {
+    setTranslateJobId(null);
+  }, [taskId]);
 
   if (!taskId) {
     return (
@@ -89,28 +127,36 @@ export function LivePanel({ taskId, onReset }: LivePanelProps) {
     );
   }
 
-  const currentStageOrder = getStageOrder(task.status, task.progress);
+  const state = task.state ?? "pending";
+  const progress = task.progress ?? 0;
+  const logLines: string[] = Array.isArray(task.log_lines) ? task.log_lines : [];
+  const currentStageOrder = getStageOrder(state, progress);
 
-  const videoUrl = task.result?.video_url;
-  const streamUrl = videoUrl
-    ? videoUrl.startsWith("/")
-      ? videoUrl
-      : `/api/v1/stream/${videoUrl}`
-    : null;
-  const filename = videoUrl ? videoUrl.split("/").pop() ?? "video.mp4" : null;
+  // Build video URL from task.videos[0] (relative task path)
+  const videoPath = task.videos && task.videos.length > 0 ? task.videos[0] : null;
+  const streamUrl = videoPath ? buildStreamUrl(videoPath) : null;
+  const downloadUrl = videoPath ? buildDownloadUrl(videoPath) : null;
+  const filename = videoPath ? videoPath.split("/").pop() ?? "video.mp4" : "video.mp4";
+
+  const translateIsRunning =
+    translateStartMutation.isPending ||
+    (translateJob && translateJob.status !== "completed" && translateJob.status !== "failed");
+  const translateDone = translateJob?.status === "completed";
+  const translateFailed =
+    translateStartMutation.isError || translateJob?.status === "failed";
 
   return (
     <div className="flex flex-col gap-4">
       {/* Progress bar */}
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-text-muted">{t("common.status." + task.status)}</span>
-          <span className="font-medium text-text">{task.progress}%</span>
+          <span className="text-text-muted">{t("common.status." + state)}</span>
+          <span className="font-medium text-text">{progress}%</span>
         </div>
         <div className="h-2 overflow-hidden rounded-full bg-surface">
           <div
             className="h-full bg-accent transition-all duration-500"
-            style={{ width: `${task.progress}%` }}
+            style={{ width: `${progress}%` }}
           />
         </div>
       </div>
@@ -119,7 +165,7 @@ export function LivePanel({ taskId, onReset }: LivePanelProps) {
       <div className="flex flex-col gap-1">
         {STAGES.map((stage) => {
           const isDone = currentStageOrder > stage.order;
-          const isCurrent = currentStageOrder === stage.order && !isTerminal(task.status);
+          const isCurrent = currentStageOrder === stage.order && !isTerminal(state);
           const isPending = currentStageOrder < stage.order;
           return (
             <div key={stage.key} className="flex items-center gap-2 text-xs">
@@ -143,12 +189,12 @@ export function LivePanel({ taskId, onReset }: LivePanelProps) {
       </div>
 
       {/* Logs */}
-      {task.logs && task.logs.length > 0 && (
+      {logLines.length > 0 && (
         <div
           ref={logsRef}
           className="max-h-40 overflow-y-auto rounded border border-border bg-background p-2 font-mono text-xs text-text-muted"
         >
-          {task.logs.map((line, i) => (
+          {logLines.map((line, i) => (
             <div key={i} className="leading-5">
               {line}
             </div>
@@ -157,7 +203,7 @@ export function LivePanel({ taskId, onReset }: LivePanelProps) {
       )}
 
       {/* Completed state */}
-      {task.status === "completed" && streamUrl && (
+      {state === "completed" && streamUrl && (
         <div className="flex flex-col gap-3">
           <video
             src={streamUrl}
@@ -166,7 +212,7 @@ export function LivePanel({ taskId, onReset }: LivePanelProps) {
           />
           <div className="flex items-center gap-2">
             <a
-              href={`/api/v1/download/${filename}`}
+              href={downloadUrl ?? "#"}
               download={filename}
               className="inline-flex items-center gap-1.5 rounded border border-border px-3 py-1.5 text-xs font-medium text-text hover:border-accent hover:text-accent"
             >
@@ -176,31 +222,39 @@ export function LivePanel({ taskId, onReset }: LivePanelProps) {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => translateMutation.mutate()}
-              disabled={translateMutation.isPending || translateMutation.isSuccess}
+              onClick={() => translateStartMutation.mutate()}
+              disabled={!!translateIsRunning || translateDone}
             >
-              {translateMutation.isPending
-                ? t("create.translating")
-                : t("create.translateAll")}
+              {translateIsRunning ? (
+                <>
+                  <IconLoader2 size={14} className="animate-spin" />
+                  {t("create.translating")}
+                  {translateJob?.progress != null && ` ${translateJob.progress}%`}
+                </>
+              ) : (
+                t("create.translateAll")
+              )}
             </Button>
           </div>
-          {translateMutation.isSuccess && (
+          {translateDone && (
             <Badge variant="success">{t("common.status.completed")}</Badge>
           )}
-          {translateMutation.isError && (
+          {translateFailed && (
             <p className="text-xs text-danger">
-              {(translateMutation.error as Error).message}
+              {translateJob?.error ??
+                (translateStartMutation.error as Error | null)?.message ??
+                t("common.error")}
             </p>
           )}
         </div>
       )}
 
       {/* Failed state */}
-      {task.status === "failed" && (
+      {state === "failed" && (
         <div className="flex flex-col gap-2 rounded border border-danger/40 bg-danger/10 p-3">
           <div className="flex items-center gap-2 text-sm text-danger">
             <IconAlertCircle size={16} />
-            {task.error ?? t("common.error")}
+            {(task.error as string | undefined) ?? t("common.error")}
           </div>
           <Button variant="outline" size="sm" onClick={onReset} className="w-fit">
             <IconRefresh size={14} />

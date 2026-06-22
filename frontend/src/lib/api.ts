@@ -79,15 +79,46 @@ async function request<T>(
   return res.json() as Promise<T>;
 }
 
-// ─── Shared types ─────────────────────────────────────────────────────────────
-
-export interface PaginatedList<T> {
-  items: T[];
-  total: number;
-  page: number;
-  size: number;
+// ── Backend envelope unwrapper ────────────────────────────────────────────────
+// All backend responses are wrapped: {status, message, data: <payload>}
+// This helper unwraps .data so callers get the payload directly.
+function unwrap<T>(res: BackendEnvelope<T>): T {
+  return res.data;
 }
 
+interface BackendEnvelope<T> {
+  status: number;
+  message: string;
+  data: T;
+}
+
+// ─── Shared types ─────────────────────────────────────────────────────────────
+
+// Real backend task list response shape from GET /tasks
+export interface TaskListResponse {
+  tasks: BackendTask[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+// Real backend task shape from GET /tasks/{id}
+// state field holds the task lifecycle state; progress 0-100
+export interface BackendTask {
+  task_id?: string;
+  state?: string;
+  progress?: number;
+  // Videos produced by the task — relative paths usable with /stream/{path} and /download/{path}
+  videos?: string[];
+  combined_videos?: string[];
+  // Log lines ring buffer
+  log_lines?: string[];
+  // Forwarded error message (when state === "failed")
+  error?: string;
+  [key: string]: unknown;
+}
+
+// Convenience alias kept for components that import TaskStatus
 export type TaskStatus =
   | "pending"
   | "processing"
@@ -95,6 +126,8 @@ export type TaskStatus =
   | "failed"
   | "cancelled";
 
+// Legacy Task shape — kept for backward compatibility in components that
+// have not yet been updated. Use BackendTask for new code.
 export interface Task {
   id: string;
   status: TaskStatus;
@@ -113,170 +146,78 @@ export interface TaskResult {
   duration?: number;
 }
 
-export interface TaskCreateParams {
-  video_subject?: string;
+// ─── Real request/response types (matching backend schema.py) ─────────────────
+
+// POST /api/v1/videos — TaskVideoRequest (extends VideoParams)
+export interface TaskVideoRequest {
+  // Required
+  video_subject: string;
+  // Optional VideoParams fields
   video_script?: string;
+  video_terms?: string | string[];
+  video_aspect?: "9:16" | "16:9" | "1:1";
+  video_concat_mode?: "random" | "sequential";
+  video_clip_duration?: number;
+  video_count?: number;
+  video_source?: string;
+  style_prompt?: string;
+  image_provider?: string;
+  animate_provider?: string;
+  music_mode?: string;
+  music_prompt?: string;
+  custom_audio_file?: string;
   video_language?: string;
   voice_name?: string;
-  video_terms?: string[];
-  [key: string]: unknown;
+  voice_volume?: number;
+  voice_rate?: number;
+  bgm_type?: string;
+  bgm_file?: string;
+  bgm_volume?: number;
+  subtitle_enabled?: boolean;
+  subtitle_position?: string;
+  font_name?: string;
+  text_fore_color?: string;
+  text_background_color?: boolean | string;
+  font_size?: number;
+  stroke_color?: string;
+  stroke_width?: number;
+  n_threads?: number;
+  paragraph_number?: number;
+  video_script_prompt?: string;
+  custom_system_prompt?: string;
+  // Genre passthrough (resolved server-side if supported)
+  genre_id?: string;
 }
 
-export interface Voice {
-  name: string;
-  language: string;
-  gender: "male" | "female" | "neutral";
-  engine: string;
-  preview_url?: string;
-}
-
-export interface VoicePreviewRequest {
-  voice_name: string;
-  text: string;
-}
-
-export interface LlmProvider {
-  id: string;
-  name: string;
-  models: string[];
-}
-
-export interface AppConfig {
-  llm_provider: string;
-  llm_model: string;
-  voice_engine: string;
-  default_language: string;
-  [key: string]: unknown;
-}
-
-export interface UploadResponse {
-  url: string;
-  filename: string;
-  size: number;
-}
-
-export interface Prompt {
-  id: string;
-  name: string;
-  content: string;
-  category?: string;
-}
-
-export interface AdvisorRequest {
-  subject: string;
-  language?: string;
-}
-
-export interface AdvisorResponse {
-  suggestions: string[];
-  topics: string[];
-}
-
-export interface AdvisorChatRequest {
-  subject: string;
-  language?: string;
-  question: string;
-  history?: Array<{ role: "user" | "assistant"; content: string }>;
-}
-
-export interface AdvisorChatResponse {
-  answer: string;
-}
-
-export interface OllamaModel {
-  name: string;
-  size: number;
-  modified_at: string;
-}
-
-export interface Topic {
-  id: string;
-  title: string;
-  description?: string;
-  category?: string;
-}
-
-export interface YouTubeStatus {
-  authenticated: boolean;
-  channel_name?: string;
-  channel_id?: string;
-}
-
-export interface YouTubeUploadRequest {
-  task_id: string;
-  title: string;
-  description?: string;
-  tags?: string[];
-  privacy?: "public" | "private" | "unlisted";
-}
-
-export interface YouTubeUploadResponse {
-  video_id: string;
-  video_url: string;
-}
-
-export interface BatchCreateRequest {
-  subjects: string[];
-  common_params?: Partial<TaskCreateParams>;
-}
-
-export interface BatchJob {
-  id: string;
-  status: TaskStatus;
-  total: number;
-  completed: number;
-  failed: number;
-  task_ids: string[];
-  created_at: string;
-}
-
-export interface MusicTrack {
-  id: string;
-  name: string;
-  url: string;
-  duration?: number;
-  genre?: string;
-}
-
-export interface VideoMaterial {
-  id: string;
-  url: string;
-  thumbnail_url?: string;
-  duration?: number;
-  source: string;
-  keywords?: string[];
-}
-
-export interface TranslateRequest {
-  target_language: string;
-}
-
-export interface TranslateResponse {
-  translated_script: string;
-  target_language: string;
-}
-
+// POST /api/v1/scripts
 export interface ScriptGenerateRequest {
-  subject: string;
-  language?: string;
-  paragraphs?: number;
+  video_subject: string;
+  video_language?: string;
+  paragraph_number?: number;
+  video_script_prompt?: string;
+  custom_system_prompt?: string;
 }
 
 export interface ScriptGenerateResponse {
-  script: string;
+  video_script: string;
 }
 
+// POST /api/v1/terms
 export interface TermsRequest {
-  script: string;
+  video_subject: string;
+  video_script: string;
   amount?: number;
 }
 
 export interface TermsResponse {
-  terms: string[];
+  video_terms: string[];
 }
 
+// POST /api/v1/social-metadata
 export interface SocialMetadataRequest {
-  script: string;
+  video_subject: string;
+  video_script?: string;
+  language?: string;
   platform?: string;
 }
 
@@ -286,52 +227,265 @@ export interface SocialMetadataResponse {
   hashtags: string[];
 }
 
+// GET /api/v1/voices
+export interface VoiceItem {
+  name: string;
+  display_name: string;
+  gender?: string;
+  tts_server: string;
+}
+
+// POST /api/v1/voices/preview
+export interface VoicePreviewRequest {
+  voice_name: string;
+  text?: string;
+  voice_rate?: number;
+  voice_volume?: number;
+}
+
+// GET /api/v1/llm/providers
+export interface LlmProvider {
+  id: string;
+  display_name: string;
+  required_fields: string[];
+}
+
+// GET + PUT /api/v1/config
+// The safe config view is a nested object; callers treat it as a plain dict
+export type AppConfig = Record<string, unknown> & {
+  app?: Record<string, unknown>;
+  whisper?: Record<string, unknown>;
+  proxy?: Record<string, unknown>;
+  azure?: Record<string, unknown>;
+  siliconflow?: Record<string, unknown>;
+  telegram?: Record<string, unknown>;
+  ui?: Record<string, unknown>;
+};
+
+// PUT /api/v1/config body
+export interface ConfigUpdateBody {
+  updates: Record<string, unknown>;
+}
+
+// POST /api/v1/uploads — returns {file_path: string}
+export interface UploadResult {
+  file_path: string;
+}
+
+// GET + PUT /api/v1/prompts
+export interface PromptEntry {
+  template: string;
+  model?: string;
+}
+
+export interface PromptStepPatch {
+  template?: string;
+  model?: string;
+}
+
+// PUT body: {overrides: {[step]: {template?, model?}}}
+export interface PromptsUpdateBody {
+  overrides: Record<string, PromptStepPatch>;
+}
+
+// POST /api/v1/advisor
+export interface AdvisorRequestBody {
+  context: Record<string, unknown>;
+  question?: string;
+}
+
+export interface AdvisorResult {
+  suggestions: string[];
+  warnings: string[];
+}
+
+// GET /api/v1/ollama/models
+export interface OllamaModelItem {
+  id: string;
+  name: string;
+}
+
+// POST /api/v1/topics
+export interface TopicsRequestBody {
+  niche: string;
+  count?: number;
+  language?: string;
+}
+
+export interface TopicsResult {
+  topics: string[];
+}
+
+// GET /api/v1/youtube/status
+export interface YouTubeStatusResult {
+  configured: boolean;
+  authorized: boolean;
+}
+
+// POST /api/v1/youtube/upload
+export interface YouTubeUploadRequest {
+  task_id: string;
+  title: string;
+  description?: string;
+  tags?: string[];
+  privacy_status?: "public" | "private" | "unlisted";
+  publish_at?: string;
+}
+
+export interface YouTubeUploadResult {
+  youtube_url: string;
+  video_id: string;
+}
+
+// POST /api/v1/batch
+export interface BatchRequest {
+  subjects?: string[];
+  params?: Record<string, unknown>;
+}
+
+export interface BatchStartResult {
+  batch_id: string;
+}
+
+// GET /api/v1/batch/{id}
+export interface BatchStatusResult {
+  batch_id: string;
+  state: string;
+  progress: number;
+  results: unknown[];
+  error?: string | null;
+}
+
+// GET /api/v1/musics
+export interface MusicFile {
+  name: string;
+  size: number;
+  file: string;
+}
+
+// GET /api/v1/video_materials
+export interface VideoMaterialFile {
+  name: string;
+  size: number;
+  file: string;
+}
+
+// POST /api/v1/tasks/{id}/translate
+export interface TranslateStartRequest {
+  languages?: string[];
+  script_en?: string;
+  voice_name?: string;
+  style_prompt?: string;
+  aspect?: string;
+}
+
+export interface TranslateStartResult {
+  job_id: string;
+}
+
+// GET /api/v1/translate/{job_id}
+export interface TranslateJobStatus {
+  job_id: string;
+  task_id: string;
+  status: string;
+  progress: number;
+  languages?: string[];
+  results: Record<string, unknown>;
+  error?: string | null;
+}
+
+// Genres
+export interface Genre {
+  id: string;
+  name: string;
+  aspect: string;
+  style_prompt: string;
+  defaults: Record<string, unknown>;
+  builtin?: boolean;
+}
+
+export interface GenreCreateRequest {
+  id: string;
+  name: string;
+  aspect?: string;
+  style_prompt?: string;
+  defaults?: Record<string, unknown>;
+}
+
+export interface GenreUpdateRequest {
+  name?: string;
+  aspect?: string;
+  style_prompt?: string;
+  defaults?: Record<string, unknown>;
+}
+
+// Font
 export interface FontInfo {
   name: string;
-  filename: string;
+  filename?: string;
   preview_url?: string;
+}
+
+// Convenience types retained for components that have not yet migrated
+export interface TopicGenerateRequest {
+  niche: string;
+  count?: number;
+  language?: string;
+}
+
+export interface TopicGenerateResponse {
+  topics: string[];
 }
 
 // ─── API methods ──────────────────────────────────────────────────────────────
 
 // Tasks
 export const tasksApi = {
-  list: (page = 1, size = 20): Promise<PaginatedList<Task>> =>
-    request(`/tasks?page=${page}&size=${size}`),
+  // GET /api/v1/tasks?page=1&page_size=20
+  list: (page = 1, page_size = 20): Promise<BackendEnvelope<TaskListResponse>> =>
+    request(`/tasks?page=${page}&page_size=${page_size}`),
 
-  get: (id: string): Promise<Task> =>
+  // GET /api/v1/tasks/{id}
+  get: (id: string): Promise<BackendEnvelope<BackendTask>> =>
     request(`/tasks/${id}`),
 
-  create: (params: TaskCreateParams | TaskVideoRequest): Promise<Task> =>
-    request("/tasks", { method: "POST", body: JSON.stringify(params) }),
+  // POST /api/v1/videos  (NOT /tasks)
+  create: (params: TaskVideoRequest): Promise<BackendEnvelope<{ task_id: string }>> =>
+    request("/videos", { method: "POST", body: JSON.stringify(params) }),
 
-  delete: (id: string): Promise<void> =>
+  // DELETE /api/v1/tasks/{id}
+  delete: (id: string): Promise<BackendEnvelope<null>> =>
     request(`/tasks/${id}`, { method: "DELETE" }),
 };
 
 // Scripts
 export const scriptsApi = {
-  generate: (body: ScriptGenerateRequest): Promise<ScriptGenerateResponse> =>
+  // POST /api/v1/scripts
+  generate: (body: ScriptGenerateRequest): Promise<BackendEnvelope<ScriptGenerateResponse>> =>
     request("/scripts", { method: "POST", body: JSON.stringify(body) }),
 };
 
 // Terms
 export const termsApi = {
-  extract: (body: TermsRequest): Promise<TermsResponse> =>
+  // POST /api/v1/terms
+  extract: (body: TermsRequest): Promise<BackendEnvelope<TermsResponse>> =>
     request("/terms", { method: "POST", body: JSON.stringify(body) }),
 };
 
 // Social metadata
 export const socialMetadataApi = {
-  generate: (body: SocialMetadataRequest): Promise<SocialMetadataResponse> =>
+  // POST /api/v1/social-metadata
+  generate: (body: SocialMetadataRequest): Promise<BackendEnvelope<SocialMetadataResponse>> =>
     request("/social-metadata", { method: "POST", body: JSON.stringify(body) }),
 };
 
 // Voices
 export const voicesApi = {
-  list: (): Promise<Voice[]> =>
+  // GET /api/v1/voices
+  list: (): Promise<BackendEnvelope<{ voices: VoiceItem[] }>> =>
     request("/voices"),
 
+  // POST /api/v1/voices/preview — returns audio/mpeg blob
   preview: (body: VoicePreviewRequest): Promise<Blob> =>
     fetch(`${BASE}/voices/preview`, {
       method: "POST",
@@ -348,31 +502,35 @@ export const voicesApi = {
 
 // Fonts
 export const fontsApi = {
-  list: (): Promise<FontInfo[]> =>
+  // GET /api/v1/fonts
+  list: (): Promise<BackendEnvelope<{ fonts: string[] }>> =>
     request("/fonts"),
 };
 
 // LLM Providers
 export const llmApi = {
-  providers: (): Promise<LlmProvider[]> =>
+  // GET /api/v1/llm/providers
+  providers: (): Promise<BackendEnvelope<{ providers: LlmProvider[] }>> =>
     request("/llm/providers"),
 };
 
 // Config
 export const configApi = {
-  get: (): Promise<AppConfig> =>
+  // GET /api/v1/config
+  get: (): Promise<BackendEnvelope<AppConfig>> =>
     request("/config"),
 
-  put: (config: Partial<AppConfig>): Promise<AppConfig> =>
-    request("/config", { method: "PUT", body: JSON.stringify(config) }),
+  // PUT /api/v1/config — body must be {updates: {...}}
+  put: (updates: Record<string, unknown>): Promise<BackendEnvelope<AppConfig>> =>
+    request("/config", { method: "PUT", body: JSON.stringify({ updates }) }),
 };
 
 // Uploads
 export const uploadsApi = {
-  upload: (file: File, category?: string): Promise<UploadResponse> => {
+  // POST /api/v1/uploads — multipart; returns {file_path}
+  upload: (file: File): Promise<BackendEnvelope<UploadResult>> => {
     const fd = new FormData();
     fd.append("file", file);
-    if (category) fd.append("category", category);
     const key = getApiKey();
     return fetch(`${BASE}/uploads`, {
       method: "POST",
@@ -381,146 +539,163 @@ export const uploadsApi = {
     }).then(async (r) => {
       if (r.status === 401) { signalUnauthorized(); throw new ApiError(401, null); }
       if (!r.ok) throw new ApiError(r.status, await r.json());
-      return r.json() as Promise<UploadResponse>;
+      return r.json() as Promise<BackendEnvelope<UploadResult>>;
     });
   },
 };
 
 // Prompts
 export const promptsApi = {
-  get: (id: string): Promise<Prompt> =>
-    request(`/prompts/${id}`),
-
-  put: (id: string, content: string): Promise<Prompt> =>
-    request(`/prompts/${id}`, { method: "PUT", body: JSON.stringify({ content }) }),
-
-  list: (): Promise<Prompt[]> =>
+  // GET /api/v1/prompts
+  list: (): Promise<BackendEnvelope<Record<string, PromptEntry>>> =>
     request("/prompts"),
+
+  // PUT /api/v1/prompts — body: {overrides: {[step]: {template?, model?}}}
+  put: (overrides: Record<string, PromptStepPatch>): Promise<BackendEnvelope<Record<string, PromptEntry>>> =>
+    request("/prompts", { method: "PUT", body: JSON.stringify({ overrides }) }),
 };
 
 // Advisor
 export const advisorApi = {
-  advise: (body: AdvisorRequest): Promise<AdvisorResponse> =>
-    request("/advisor", { method: "POST", body: JSON.stringify(body) }),
-  chat: (body: AdvisorChatRequest): Promise<AdvisorChatResponse> =>
-    request("/advisor/chat", { method: "POST", body: JSON.stringify(body) }),
+  // POST /api/v1/advisor — body: {context, question?}
+  // For initial advice: pass form state as context, no question.
+  // For follow-up chat: pass same context plus question string.
+  advise: (context: Record<string, unknown>, question?: string): Promise<BackendEnvelope<AdvisorResult>> =>
+    request("/advisor", {
+      method: "POST",
+      body: JSON.stringify({ context, question: question ?? undefined }),
+    }),
 };
 
 // Ollama
 export const ollamaApi = {
-  models: (): Promise<OllamaModel[]> =>
+  // GET /api/v1/ollama/models
+  models: (): Promise<BackendEnvelope<{ models: OllamaModelItem[]; source: string }>> =>
     request("/ollama/models"),
 };
 
-// Topics
-export const topicsApi = {
-  list: (): Promise<Topic[]> =>
-    request("/topics"),
+// Topics — POST only (no GET /topics in backend)
+export const topicGenerateApi = {
+  // POST /api/v1/topics — niche is required
+  generate: (body: TopicGenerateRequest): Promise<BackendEnvelope<TopicsResult>> =>
+    request("/topics", { method: "POST", body: JSON.stringify(body) }),
 };
 
 // YouTube
 export const youtubeApi = {
-  status: (): Promise<YouTubeStatus> =>
+  // GET /api/v1/youtube/status
+  status: (): Promise<BackendEnvelope<YouTubeStatusResult>> =>
     request("/youtube/status"),
 
-  upload: (body: YouTubeUploadRequest): Promise<YouTubeUploadResponse> =>
+  // POST /api/v1/youtube/upload
+  upload: (body: YouTubeUploadRequest): Promise<BackendEnvelope<YouTubeUploadResult>> =>
     request("/youtube/upload", { method: "POST", body: JSON.stringify(body) }),
 };
 
 // Batch
 export const batchApi = {
-  create: (body: BatchCreateRequest): Promise<BatchJob> =>
+  // POST /api/v1/batch
+  create: (body: BatchRequest): Promise<BackendEnvelope<BatchStartResult>> =>
     request("/batch", { method: "POST", body: JSON.stringify(body) }),
 
-  get: (id: string): Promise<BatchJob> =>
+  // GET /api/v1/batch/{id}
+  get: (id: string): Promise<BackendEnvelope<BatchStatusResult>> =>
     request(`/batch/${id}`),
 };
 
-// Music
+// Music (BGM)
 export const musicsApi = {
-  list: (): Promise<MusicTrack[]> =>
+  // GET /api/v1/musics
+  list: (): Promise<BackendEnvelope<{ files: MusicFile[] }>> =>
     request("/musics"),
+
+  // POST /api/v1/musics — multipart file upload
+  upload: (file: File): Promise<BackendEnvelope<{ file: string }>> => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const key = getApiKey();
+    return fetch(`${BASE}/musics`, {
+      method: "POST",
+      headers: key ? { "X-Api-Key": key } : {},
+      body: fd,
+    }).then(async (r) => {
+      if (r.status === 401) { signalUnauthorized(); throw new ApiError(401, null); }
+      if (!r.ok) throw new ApiError(r.status, await r.json());
+      return r.json() as Promise<BackendEnvelope<{ file: string }>>;
+    });
+  },
 };
 
 // Video materials
 export const videoMaterialsApi = {
-  search: (keywords: string[]): Promise<VideoMaterial[]> =>
-    request("/video_materials?" + keywords.map((k) => `keyword=${encodeURIComponent(k)}`).join("&")),
+  // GET /api/v1/video_materials — no keyword filter on backend
+  list: (): Promise<BackendEnvelope<{ files: VideoMaterialFile[] }>> =>
+    request("/video_materials"),
+
+  // POST /api/v1/video_materials — multipart file upload
+  upload: (file: File): Promise<BackendEnvelope<{ file: string }>> => {
+    const fd = new FormData();
+    fd.append("file", file);
+    const key = getApiKey();
+    return fetch(`${BASE}/video_materials`, {
+      method: "POST",
+      headers: key ? { "X-Api-Key": key } : {},
+      body: fd,
+    }).then(async (r) => {
+      if (r.status === 401) { signalUnauthorized(); throw new ApiError(401, null); }
+      if (!r.ok) throw new ApiError(r.status, await r.json());
+      return r.json() as Promise<BackendEnvelope<{ file: string }>>;
+    });
+  },
 };
 
-// Translate task
+// Translate
 export const translateApi = {
-  translate: (taskId: string, body: TranslateRequest): Promise<TranslateResponse> =>
+  // POST /api/v1/tasks/{taskId}/translate — returns {job_id}
+  start: (taskId: string, body: TranslateStartRequest): Promise<BackendEnvelope<TranslateStartResult>> =>
     request(`/tasks/${taskId}/translate`, { method: "POST", body: JSON.stringify(body) }),
-};
 
-// ─── Genres ───────────────────────────────────────────────────────────────────
-
-export interface TaskVideoRequest {
-  video_subject: string;
-  video_script?: string;
-  video_language?: string;
-  voice_name?: string;
-  voice_volume?: number;
-  voice_rate?: number;
-  video_terms?: string[];
-  video_aspect?: "9:16" | "16:9" | "1:1";
-  video_clip_duration?: number;
-  video_count?: number;
-  video_source?: string;
-  video_concat_mode?: "random" | "sequential";
-  bgm_volume?: number;
-  subtitle_enabled?: boolean;
-  subtitle_font_name?: string;
-  subtitle_font_size?: number;
-  subtitle_color?: string;
-  n_threads?: number;
-  paragraph_number?: number;
-  genre_id?: string;
-}
-
-export interface Genre {
-  id: string;
-  name: string;
-  defaults?: Partial<TaskVideoRequest>;
-}
-
-export interface GenreCreateRequest {
-  name: string;
-  defaults?: Record<string, unknown>;
-}
-
-export interface TopicGenerateRequest {
-  niche?: string;
-  subject?: string;
-  count?: number;
-  language?: string;
-}
-
-export interface TopicGenerateResponse {
-  topics: string[];
-}
-
-export interface TranslateJobStatus {
-  job_id: string;
-  status: TaskStatus;
-  progress?: number;
-  result?: TranslateResponse;
-  error?: string;
-}
-
-export const genresApi = {
-  list: (): Promise<Genre[]> => request("/genres"),
-  create: (body: GenreCreateRequest): Promise<Genre> =>
-    request("/genres", { method: "POST", body: JSON.stringify(body) }),
-};
-
-export const topicGenerateApi = {
-  generate: (body: TopicGenerateRequest): Promise<TopicGenerateResponse> =>
-    request("/topics", { method: "POST", body: JSON.stringify(body) }),
-};
-
-export const translateJobApi = {
-  getStatus: (jobId: string): Promise<TranslateJobStatus> =>
+  // GET /api/v1/translate/{jobId}
+  getStatus: (jobId: string): Promise<BackendEnvelope<TranslateJobStatus>> =>
     request(`/translate/${jobId}`),
 };
+
+// Genres
+export const genresApi = {
+  // GET /api/v1/genres
+  list: (): Promise<BackendEnvelope<Genre[]>> =>
+    request("/genres"),
+
+  // POST /api/v1/genres
+  create: (body: GenreCreateRequest): Promise<BackendEnvelope<Genre>> =>
+    request("/genres", { method: "POST", body: JSON.stringify(body) }),
+
+  // PUT /api/v1/genres/{id}
+  update: (id: string, body: GenreUpdateRequest): Promise<BackendEnvelope<Genre>> =>
+    request(`/genres/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+
+  // DELETE /api/v1/genres/{id}
+  delete: (id: string): Promise<BackendEnvelope<null>> =>
+    request(`/genres/${id}`, { method: "DELETE" }),
+};
+
+// Stream / download helpers — build URLs from task result paths
+// task.videos[] contains paths relative to the tasks directory;
+// pass them directly to /stream/{path} and /download/{path}
+export function buildStreamUrl(taskFilePath: string): string {
+  // If already a full URL (http/https), return as-is
+  if (taskFilePath.startsWith("http://") || taskFilePath.startsWith("https://")) {
+    return taskFilePath;
+  }
+  // Strip leading slash if present; backend path param is path-typed
+  const clean = taskFilePath.replace(/^\/+/, "");
+  return `/api/v1/stream/${clean}`;
+}
+
+export function buildDownloadUrl(taskFilePath: string): string {
+  if (taskFilePath.startsWith("http://") || taskFilePath.startsWith("https://")) {
+    return taskFilePath;
+  }
+  const clean = taskFilePath.replace(/^\/+/, "");
+  return `/api/v1/download/${clean}`;
+}

@@ -2,7 +2,7 @@ import * as React from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { IconPlayerPlay } from "@tabler/icons-react";
-import { voicesApi, fontsApi } from "@/lib/api";
+import { voicesApi, fontsApi, type VoiceItem } from "@/lib/api";
 import { Select } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
@@ -71,29 +71,45 @@ export function ParamsSection({ params, onChange }: ParamsSectionProps) {
   const set = <K extends keyof VideoParams>(key: K, value: VideoParams[K]) =>
     onChange({ ...params, [key]: value });
 
-  const { data: voices = [], isLoading: voicesLoading } = useQuery({
+  // GET /api/v1/voices returns BackendEnvelope<{voices: VoiceItem[]}>; unwrap
+  const { data: voicesEnvelope, isLoading: voicesLoading } = useQuery({
     queryKey: ["voices", params.voiceEngine],
     queryFn: voicesApi.list,
     staleTime: 60_000,
   });
+  // Backend returns {voices: [...]} or the list may be at data.voices or data directly
+  const voicesRaw = voicesEnvelope?.data;
+  const voices: VoiceItem[] = Array.isArray(voicesRaw)
+    ? (voicesRaw as VoiceItem[])
+    : Array.isArray((voicesRaw as { voices?: VoiceItem[] } | undefined)?.voices)
+    ? ((voicesRaw as { voices: VoiceItem[] }).voices)
+    : [];
 
-  const { data: fonts = [], isLoading: fontsLoading } = useQuery({
+  // GET /api/v1/fonts returns BackendEnvelope<{fonts: string[]}>; unwrap
+  const { data: fontsEnvelope, isLoading: fontsLoading } = useQuery({
     queryKey: ["fonts"],
     queryFn: fontsApi.list,
     staleTime: 300_000,
   });
+  const fontsRaw = fontsEnvelope?.data;
+  const fontNames: string[] = Array.isArray(fontsRaw)
+    ? (fontsRaw as string[])
+    : Array.isArray((fontsRaw as { fonts?: string[] } | undefined)?.fonts)
+    ? ((fontsRaw as { fonts: string[] }).fonts)
+    : [];
 
   const voiceOptions = [
     { value: "", label: "— Select voice —" },
     ...voices.map((v) => ({
       value: v.name,
-      label: `${v.name} (${v.language}, ${v.gender})`,
+      // VoiceItem has display_name, gender, tts_server (no language field)
+      label: `${v.display_name ?? v.name}${v.gender ? ` (${v.gender})` : ""}`,
     })),
   ];
 
   const fontOptions = [
     { value: "", label: "— Default —" },
-    ...fonts.map((f) => ({ value: f.name, label: f.name })),
+    ...fontNames.map((name) => ({ value: name, label: name })),
   ];
 
   const handlePreviewVoice = async () => {

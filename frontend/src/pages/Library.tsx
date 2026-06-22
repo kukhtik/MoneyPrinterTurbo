@@ -1,4 +1,3 @@
-import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -11,31 +10,48 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { tasksApi, type Task, type TaskStatus } from "@/lib/api";
+import { tasksApi, buildStreamUrl, buildDownloadUrl, type BackendTask } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 // TODO: Implement full Library view:
-//   - Infinite scroll / pagination (tasksApi.list page param)
+//   - Infinite scroll / pagination (tasksApi.list page / page_size params)
 //   - Task card with: thumbnail preview, video player modal, progress bar
 //   - Real-time status polling for in-progress tasks (useQuery refetchInterval)
 //   - Live log stream panel (WebSocket or SSE on /tasks/{id}/logs)
-//   - Translate button → translateApi.translate modal
+//   - Translate button → translateApi.start modal
 //   - YouTube upload button → youtubeApi.upload
 //   - Social metadata generation → socialMetadataApi.generate
 //   - Batch job view → batchApi.get with sub-task list
 //   - Filter by status, date range
 
-const STATUS_BADGE: Record<TaskStatus, "default" | "success" | "warning" | "danger" | "neutral"> = {
+type BadgeVariant = "default" | "success" | "warning" | "danger" | "neutral";
+
+const STATE_BADGE: Record<string, BadgeVariant> = {
   pending: "neutral",
   processing: "warning",
+  running: "warning",
   completed: "success",
   failed: "danger",
   cancelled: "neutral",
 };
 
-function TaskCard({ task, onDelete }: { task: Task; onDelete: (id: string) => void }) {
+function taskLabel(task: BackendTask): string {
+  // Try to surface the video subject from stored params
+  const params = task.params as Record<string, unknown> | undefined;
+  return (params?.["video_subject"] as string | undefined) ?? (task.task_id as string | undefined) ?? "—";
+}
+
+function TaskCard({ task, onDelete }: { task: BackendTask; onDelete: (id: string) => void }) {
   const { t } = useTranslation();
-  const status = task.status;
+  const state: string = (task.state as string | undefined) ?? "pending";
+  const progress: number = (task.progress as number | undefined) ?? 0;
+  const taskId: string = (task.task_id as string | undefined) ?? "";
+
+  const videoPath = task.videos && (task.videos as string[]).length > 0 ? (task.videos as string[])[0] : null;
+  const downloadUrl = videoPath ? buildDownloadUrl(videoPath) : null;
+
+  const badgeVariant: BadgeVariant = STATE_BADGE[state] ?? "neutral";
+  const isActive = state === "pending" || state === "processing" || state === "running";
 
   return (
     <Card className="flex flex-col gap-2">
@@ -48,43 +64,39 @@ function TaskCard({ task, onDelete }: { task: Task; onDelete: (id: string) => vo
         <div className="flex flex-1 flex-col gap-1 min-w-0">
           <div className="flex items-center gap-2">
             <span className="truncate text-sm font-medium text-text">
-              {(task.params.video_subject as string | undefined) ?? task.id}
+              {taskLabel(task)}
             </span>
-            <Badge variant={STATUS_BADGE[status]}>
-              {status === "processing" && (
+            <Badge variant={badgeVariant}>
+              {isActive && (
                 <IconLoader2 size={10} className="animate-spin" />
               )}
-              {t(`common.status.${status}`)}
+              {t(`common.status.${state}`, { defaultValue: state })}
             </Badge>
           </div>
 
           {/* Progress bar */}
-          {status === "processing" && (
+          {isActive && (
             <div className="h-1.5 w-full rounded-full bg-border overflow-hidden">
               <div
                 className="h-full bg-accent transition-all duration-500 rounded-full"
-                style={{ width: `${task.progress}%` }}
+                style={{ width: `${progress}%` }}
               />
             </div>
           )}
 
-          <span className="text-xs text-text-muted">
-            {new Date(task.created_at).toLocaleString()}
-          </span>
-
-          {task.error && (
-            <span className="text-xs text-danger truncate">{task.error}</span>
+          {(task.error as string | undefined) && (
+            <span className="text-xs text-danger truncate">{task.error as string}</span>
           )}
         </div>
 
         {/* Actions */}
         <div className="flex items-center gap-1 shrink-0">
-          {status === "completed" && task.result?.video_url && (
+          {state === "completed" && downloadUrl && (
             <Button
               variant="outline"
               size="icon-sm"
               asChild={false}
-              onClick={() => window.open(task.result!.video_url, "_blank")}
+              onClick={() => window.open(downloadUrl, "_blank")}
               aria-label={t("common.download")}
             >
               <IconDownload size={14} />
@@ -95,7 +107,7 @@ function TaskCard({ task, onDelete }: { task: Task; onDelete: (id: string) => vo
             size="icon-sm"
             onClick={() => {
               if (window.confirm(t("library.deleteConfirm"))) {
-                onDelete(task.id);
+                onDelete(taskId);
               }
             }}
             aria-label={t("common.delete")}
@@ -113,14 +125,17 @@ export default function Library() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
 
+  // GET /api/v1/tasks?page=1&page_size=50
+  // Returns BackendEnvelope<{tasks, total, page, page_size}>
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["tasks"],
     queryFn: () => tasksApi.list(1, 50),
     refetchInterval: (query) => {
-      const items = query.state.data?.items ?? [];
-      const hasActive = items.some(
-        (t) => t.status === "pending" || t.status === "processing",
-      );
+      const tasks: BackendTask[] = query.state.data?.data?.tasks ?? [];
+      const hasActive = tasks.some((task) => {
+        const s = task.state as string | undefined;
+        return s === "pending" || s === "processing" || s === "running";
+      });
       return hasActive ? 3000 : false;
     },
   });
@@ -130,7 +145,8 @@ export default function Library() {
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: ["tasks"] }),
   });
 
-  const tasks = data?.items ?? [];
+  // Unwrap from backend envelope
+  const tasks: BackendTask[] = data?.data?.tasks ?? [];
 
   return (
     <div className="flex flex-col gap-6">
@@ -168,9 +184,9 @@ export default function Library() {
 
       {tasks.length > 0 && (
         <div className="flex flex-col gap-3">
-          {tasks.map((task) => (
+          {tasks.map((task, i) => (
             <TaskCard
-              key={task.id}
+              key={(task.task_id as string | undefined) ?? i}
               task={task}
               onDelete={(id) => deleteMutation.mutate(id)}
             />

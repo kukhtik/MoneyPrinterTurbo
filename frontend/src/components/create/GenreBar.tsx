@@ -14,11 +14,14 @@ interface GenreBarProps {
 export function GenreBar({ selectedId, onSelect, onCreateClick }: GenreBarProps) {
   const { t } = useTranslation();
 
-  const { data: genres, isLoading, isError } = useQuery({
+  // GET /api/v1/genres returns BackendEnvelope<Genre[]>; unwrap .data
+  const { data: genresEnvelope, isLoading, isError } = useQuery({
     queryKey: ["genres"],
     queryFn: genresApi.list,
     staleTime: 60_000,
   });
+
+  const genres: Genre[] = genresEnvelope?.data ?? [];
 
   return (
     <div className="flex items-center gap-2">
@@ -36,7 +39,7 @@ export function GenreBar({ selectedId, onSelect, onCreateClick }: GenreBarProps)
         {isError && (
           <span className="text-xs text-danger">{t("common.error")}</span>
         )}
-        {genres?.map((genre) => {
+        {genres.map((genre) => {
           const isSelected = genre.id === selectedId;
           return (
             <button

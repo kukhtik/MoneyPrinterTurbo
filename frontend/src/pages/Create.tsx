@@ -56,29 +56,30 @@ export default function Create() {
   const paramsSectionRef = React.useRef<HTMLDivElement>(null);
 
   // Config + providers for warnings
-  const { data: appConfig } = useQuery({
+  // Both return wrapped responses: {status, message, data: ...}
+  const { data: configEnvelope } = useQuery({
     queryKey: ["config"],
     queryFn: configApi.get,
     staleTime: 60_000,
   });
+  const appConfig = configEnvelope?.data;
 
-  const { data: llmProviders = [] } = useQuery({
+  const { data: providersEnvelope } = useQuery({
     queryKey: ["llm-providers"],
     queryFn: llmApi.providers,
     staleTime: 300_000,
   });
+  // providers are nested under data.providers
+  const llmProviders = (providersEnvelope?.data as { providers?: Array<{ id: string; display_name: string }> } | undefined)?.providers ?? [];
 
   // Build warnings
   const warnings = React.useMemo<WarningItem[]>(() => {
     const result: WarningItem[] = [];
 
     // Voice language mismatch
-    // We check if voiceName contains a language hint that differs from params.language
-    // Simple heuristic: voice names often contain language codes (e.g. "en-US", "ru-RU")
     if (params.voiceName) {
       const voiceLower = params.voiceName.toLowerCase();
       const langPrefix = params.language.toLowerCase().split("-")[0];
-      // Check for known mismatch: voice name contains language code but doesn't match selected language
       const hasLangCode = /[a-z]{2}-[a-z]{2}/i.test(params.voiceName);
       if (hasLangCode && !voiceLower.includes(langPrefix)) {
         result.push({
@@ -95,10 +96,13 @@ export default function Create() {
       }
     }
 
-    // Missing LLM key
+    // Missing LLM key — check app section of safe config view
     if (appConfig && llmProviders.length > 0) {
-      const providerExists = llmProviders.some((p) => p.id === appConfig.llm_provider);
-      if (providerExists && (!appConfig.llm_model || appConfig.llm_model === "")) {
+      const appSection = (appConfig as { app?: Record<string, unknown> }).app ?? appConfig as Record<string, unknown>;
+      const llmProvider = appSection["llm_provider"] as string | undefined;
+      const llmModel = appSection["llm_model"] as string | undefined;
+      const providerExists = llmProviders.some((p) => p.id === llmProvider);
+      if (providerExists && (!llmModel || llmModel === "")) {
         result.push({
           id: "missing_llm_key",
           type: "error",
@@ -130,39 +134,42 @@ export default function Create() {
       const d = genre.defaults;
       setParams((prev) => ({
         ...prev,
-        language: (d.video_language as string | undefined) ?? prev.language,
-        videoSource: (d.video_source as string | undefined) ?? prev.videoSource,
-        videoAspect: (d.video_aspect as VideoParams["videoAspect"] | undefined) ?? prev.videoAspect,
-        clipDuration: d.video_clip_duration ?? prev.clipDuration,
-        voiceName: (d.voice_name as string | undefined) ?? prev.voiceName,
-        bgmVolume: d.bgm_volume ?? prev.bgmVolume,
-        subtitleEnabled: d.subtitle_enabled ?? prev.subtitleEnabled,
-        subtitleFontName: (d.subtitle_font_name as string | undefined) ?? prev.subtitleFontName,
-        paragraphNumber: d.paragraph_number ?? prev.paragraphNumber,
+        language: (d["video_language"] as string | undefined) ?? prev.language,
+        videoSource: (d["video_source"] as string | undefined) ?? prev.videoSource,
+        videoAspect: (d["video_aspect"] as VideoParams["videoAspect"] | undefined) ?? prev.videoAspect,
+        clipDuration: (d["video_clip_duration"] as number | undefined) ?? prev.clipDuration,
+        voiceName: (d["voice_name"] as string | undefined) ?? prev.voiceName,
+        bgmVolume: (d["bgm_volume"] as number | undefined) ?? prev.bgmVolume,
+        subtitleEnabled: (d["subtitle_enabled"] as boolean | undefined) ?? prev.subtitleEnabled,
+        subtitleFontName: (d["subtitle_font_name"] as string | undefined) ?? prev.subtitleFontName,
+        paragraphNumber: (d["paragraph_number"] as number | undefined) ?? prev.paragraphNumber,
       }));
-      if (d.subtitle_font_size !== undefined) {
-        setSubtitleFontSize(d.subtitle_font_size as number);
+      if (d["subtitle_font_size"] !== undefined) {
+        setSubtitleFontSize(d["subtitle_font_size"] as number);
       }
-      if (d.subtitle_color !== undefined) {
-        setSubtitleColor(d.subtitle_color as string);
+      if (d["subtitle_color"] !== undefined) {
+        setSubtitleColor(d["subtitle_color"] as string);
       }
     }
   };
 
-  // "Придумай" — generate topic
+  // "Придумай" — generate topic via POST /api/v1/topics
+  // Backend requires niche (not subject); map the current subject as the niche hint.
   const topicMutation = useMutation({
     mutationFn: () =>
       topicGenerateApi.generate({
-        niche: subject || undefined,
+        niche: subject.trim() || "general",
         count: 1,
         language: params.language,
       }),
-    onSuccess: (data) => {
-      if (data.topics[0]) setSubject(data.topics[0]);
+    onSuccess: (res) => {
+      const topics = res.data?.topics;
+      if (topics && topics[0]) setSubject(topics[0]);
     },
   });
 
-  // Generate video
+  // Generate video via POST /api/v1/videos (NOT /tasks)
+  // Backend returns {status, message, data: {task_id: string}}
   const createTaskMutation = useMutation({
     mutationFn: () => {
       const req: TaskVideoRequest = {
@@ -176,17 +183,21 @@ export default function Create() {
         video_source: params.videoSource,
         bgm_volume: params.bgmVolume,
         subtitle_enabled: params.subtitleEnabled,
-        subtitle_font_name: params.subtitleFontName || undefined,
-        subtitle_font_size: subtitleFontSize,
-        subtitle_color: subtitleColor,
+        font_name: params.subtitleFontName || undefined,
+        font_size: subtitleFontSize,
+        text_fore_color: subtitleColor,
         paragraph_number: params.paragraphNumber,
         genre_id: selectedGenre?.id,
       };
       return tasksApi.create(req);
     },
-    onSuccess: (task) => {
-      setTaskId(task.id);
-      setActiveTab("live");
+    onSuccess: (res) => {
+      // Backend returns {data: {task_id: "..."}}
+      const newTaskId = res.data?.task_id;
+      if (newTaskId) {
+        setTaskId(newTaskId);
+        setActiveTab("live");
+      }
     },
   });
 

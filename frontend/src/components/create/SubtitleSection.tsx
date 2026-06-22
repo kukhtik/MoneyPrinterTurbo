@@ -30,15 +30,22 @@ export function SubtitleSection({
 }: SubtitleSectionProps) {
   const { t } = useTranslation();
 
-  const { data: fonts = [], isLoading } = useQuery({
+  // GET /api/v1/fonts returns BackendEnvelope<{fonts: string[]}>; unwrap
+  const { data: fontsEnvelope, isLoading } = useQuery({
     queryKey: ["fonts"],
     queryFn: fontsApi.list,
     staleTime: 300_000,
   });
+  const fontsRaw = fontsEnvelope?.data;
+  const fontNames: string[] = Array.isArray(fontsRaw)
+    ? (fontsRaw as string[])
+    : Array.isArray((fontsRaw as { fonts?: string[] } | undefined)?.fonts)
+    ? ((fontsRaw as { fonts: string[] }).fonts)
+    : [];
 
   const fontOptions = [
     { value: "", label: "— Default —" },
-    ...fonts.map((f) => ({ value: f.name, label: f.name })),
+    ...fontNames.map((name) => ({ value: name, label: name })),
   ];
 
   return (

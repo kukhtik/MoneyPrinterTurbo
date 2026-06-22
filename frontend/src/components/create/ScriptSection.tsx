@@ -28,18 +28,33 @@ export function ScriptSection({
   const { t } = useTranslation();
   const [newTerm, setNewTerm] = React.useState("");
 
+  // POST /api/v1/scripts — body: {video_subject, video_language, paragraph_number}
+  // response: BackendEnvelope<{video_script: string}>
   const scriptMutation = useMutation({
     mutationFn: () =>
-      scriptsApi.generate({ subject, language, paragraphs: 3 }),
-    onSuccess: async (data) => {
-      onScriptChange(data.script);
-      termsMutation.mutate(data.script);
+      scriptsApi.generate({
+        video_subject: subject,
+        video_language: language,
+        paragraph_number: 3,
+      }),
+    onSuccess: (res) => {
+      const generatedScript = res.data?.video_script ?? "";
+      onScriptChange(generatedScript);
+      if (generatedScript) {
+        termsMutation.mutate(generatedScript);
+      }
     },
   });
 
+  // POST /api/v1/terms — body: {video_subject, video_script, amount}
+  // response: BackendEnvelope<{video_terms: string[]}>
   const termsMutation = useMutation({
-    mutationFn: (s: string) => termsApi.extract({ script: s, amount: 10 }),
-    onSuccess: (data) => onTermsChange(data.terms),
+    mutationFn: (s: string) =>
+      termsApi.extract({ video_subject: subject, video_script: s, amount: 10 }),
+    onSuccess: (res) => {
+      const extracted = res.data?.video_terms ?? [];
+      onTermsChange(extracted);
+    },
   });
 
   const handleGenerate = () => {

@@ -17,9 +17,16 @@ export function GenreCreateDialog({ open, onClose, onCreated }: GenreCreateDialo
   const queryClient = useQueryClient();
   const [name, setName] = React.useState("");
 
+  // Backend POST /genres requires {id, name} — derive id from name
   const mutation = useMutation({
-    mutationFn: () => genresApi.create({ name }),
-    onSuccess: (genre) => {
+    mutationFn: () =>
+      genresApi.create({
+        id: name.trim().toLowerCase().replace(/\s+/g, "_"),
+        name: name.trim(),
+      }),
+    onSuccess: (res) => {
+      // res is BackendEnvelope<Genre>; unwrap .data
+      const genre = res.data;
       queryClient.invalidateQueries({ queryKey: ["genres"] });
       onCreated(genre);
       setName("");

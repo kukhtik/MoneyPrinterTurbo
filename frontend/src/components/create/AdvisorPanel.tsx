@@ -2,7 +2,7 @@ import * as React from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { IconSend, IconLoader2 } from "@tabler/icons-react";
-import { advisorApi, type AdvisorChatRequest } from "@/lib/api";
+import { advisorApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -17,22 +17,39 @@ interface AdvisorPanelProps {
   terms: string[];
 }
 
-export function AdvisorPanel({ subject, language, terms: _terms }: AdvisorPanelProps) {
+export function AdvisorPanel({ subject, language, terms }: AdvisorPanelProps) {
   const { t } = useTranslation();
   const [chatHistory, setChatHistory] = React.useState<ChatMessage[]>([]);
   const [question, setQuestion] = React.useState("");
   const chatRef = React.useRef<HTMLDivElement>(null);
 
+  // Build the context object that the backend advisor expects as {context: dict, question?: str}
+  function buildContext(): Record<string, unknown> {
+    return {
+      subject,
+      language,
+      terms,
+    };
+  }
+
+  // Initial advice — POST /api/v1/advisor with context only, no question
   const adviseMutation = useMutation({
-    mutationFn: () => advisorApi.advise({ subject, language }),
+    mutationFn: () => advisorApi.advise(buildContext()),
   });
 
+  // Chat — POST /api/v1/advisor with same context + question
+  // There is no /advisor/chat endpoint; the single POST endpoint handles both.
   const chatMutation = useMutation({
-    mutationFn: (body: AdvisorChatRequest) => advisorApi.chat(body),
-    onSuccess: (data) => {
+    mutationFn: (q: string) => advisorApi.advise(buildContext(), q),
+    onSuccess: (res) => {
+      const data = res.data;
+      // Render suggestions as the assistant reply; append any warnings too
+      const parts: string[] = [];
+      if (data.suggestions?.length) parts.push(...data.suggestions);
+      if (data.warnings?.length) parts.push(...data.warnings.map((w) => `⚠ ${w}`));
       setChatHistory((prev) => [
         ...prev,
-        { role: "assistant", content: data.answer },
+        { role: "assistant", content: parts.join("\n") || "No suggestions." },
       ]);
     },
   });
@@ -40,18 +57,9 @@ export function AdvisorPanel({ subject, language, terms: _terms }: AdvisorPanelP
   const handleSend = () => {
     const trimmed = question.trim();
     if (!trimmed) return;
-    const newHistory: ChatMessage[] = [
-      ...chatHistory,
-      { role: "user", content: trimmed },
-    ];
-    setChatHistory(newHistory);
+    setChatHistory((prev) => [...prev, { role: "user", content: trimmed }]);
     setQuestion("");
-    chatMutation.mutate({
-      subject,
-      language,
-      question: trimmed,
-      history: newHistory.slice(0, -1),
-    });
+    chatMutation.mutate(trimmed);
   };
 
   React.useEffect(() => {
@@ -60,9 +68,11 @@ export function AdvisorPanel({ subject, language, terms: _terms }: AdvisorPanelP
     }
   }, [chatHistory]);
 
+  const adviseData = adviseMutation.data?.data;
+
   return (
     <div className="flex flex-col gap-4">
-      {/* Get advice */}
+      {/* Get initial advice */}
       <div className="flex flex-col gap-3">
         <Button
           variant="outline"
@@ -83,25 +93,25 @@ export function AdvisorPanel({ subject, language, terms: _terms }: AdvisorPanelP
           </p>
         )}
 
-        {adviseMutation.data && (
+        {adviseData && (
           <div className="flex flex-col gap-3">
-            {adviseMutation.data.suggestions.length > 0 && (
+            {adviseData.suggestions.length > 0 && (
               <div className="flex flex-col gap-1.5">
                 <span className="text-xs font-medium text-text-muted">Suggestions</span>
                 <ul className="flex flex-col gap-1">
-                  {adviseMutation.data.suggestions.map((s, i) => (
+                  {adviseData.suggestions.map((s, i) => (
                     <li key={i} className="text-xs text-text">
-                      • {s}
+                      {s}
                     </li>
                   ))}
                 </ul>
               </div>
             )}
-            {adviseMutation.data.topics.length > 0 && (
+            {adviseData.warnings.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {adviseMutation.data.topics.map((topic, i) => (
+                {adviseData.warnings.map((warning, i) => (
                   <Badge key={i} variant="outline">
-                    {topic}
+                    {warning}
                   </Badge>
                 ))}
               </div>
@@ -110,7 +120,7 @@ export function AdvisorPanel({ subject, language, terms: _terms }: AdvisorPanelP
         )}
       </div>
 
-      {/* Chat */}
+      {/* Chat — reuses POST /api/v1/advisor with question */}
       <div className="flex flex-col gap-2 border-t border-border pt-3">
         <div
           ref={chatRef}
