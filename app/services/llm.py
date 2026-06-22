@@ -1194,6 +1194,37 @@ def generate_video_topics(niche: str, count: int = 10, language: str = "English"
     return titles[:count]
 
 
+def generate_documentary_script(title: str, source_text: str, language: str = "English") -> str:
+    """Factual micro-documentary narration grounded STRICTLY in the sourced text.
+    Does not invent names/dates/numbers/events that are not in the source."""
+    prompt = (
+        f"You are an elite short-documentary writer. From the SOURCED FACTS below write the "
+        f"voiceover for a 40-55 second vertical short (85-130 words) in {language} about: {title}.\n\n"
+        f"WRITING RULES:\n"
+        f"1. ONE clear angle - pick the single most surprising or dramatic TRUE thing here. The "
+        f"viewer must instantly grasp WHAT this is and WHY it is astonishing.\n"
+        f"2. Hook - open with a punchy concrete fact (a number, a stake, a paradox). Never 'Imagine'.\n"
+        f"3. Coherent build - every sentence advances the SAME story; no disconnected fact-dump.\n"
+        f"4. Payoff - end on one striking, memorable line.\n"
+        f"5. STRICTLY faithful - use ONLY facts present in the source. Do NOT invent or guess names, "
+        f"dates, numbers, capabilities or events. If a detail is not in the source, leave it out.\n"
+        f"6. Short spoken sentences, vivid but plain. No markdown, no labels.\n"
+        f"Return ONLY the narration text.\n\n"
+        f"## Sourced facts (Wikipedia)\n{source_text[:2600]}"
+    )
+    return _generate_response(prompt).strip()
+
+
+def translate_narration(text: str, target_language: str) -> str:
+    """Translate a narration script into target_language, natural and spoken,
+    same meaning and roughly the same length. Returns only the translation."""
+    prompt = (
+        f"Translate the following short-video narration into {target_language}. "
+        f"Keep it natural and spoken, same meaning and roughly the same length. "
+        f"Return ONLY the translation, no notes or quotes.\n\n{text}"
+    )
+    return _generate_response(prompt).strip()
+
 
 def review_storyboard(video_subject: str, source_text: str, scenes: list, style_hint: str = "") -> list:
     """Fact-check + art-direction pass over the storyboard BEFORE image generation.
