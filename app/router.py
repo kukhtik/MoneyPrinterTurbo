@@ -9,7 +9,20 @@ Resources:
 
 from fastapi import APIRouter
 
-from app.controllers.v1 import batch, config, llm, lookups, tts, uploads, video, youtube
+from app.controllers.v1 import (
+    advisor,
+    batch,
+    config,
+    llm,
+    lookups,
+    ollama,
+    prompts,
+    topics,
+    tts,
+    uploads,
+    video,
+    youtube,
+)
 
 root_api_router = APIRouter()
 # v1
@@ -21,3 +34,8 @@ root_api_router.include_router(uploads.router)
 root_api_router.include_router(tts.router)
 root_api_router.include_router(youtube.router)
 root_api_router.include_router(batch.router)
+# M1.5 — LLM-side endpoints
+root_api_router.include_router(prompts.router)
+root_api_router.include_router(advisor.router)
+root_api_router.include_router(ollama.router)
+root_api_router.include_router(topics.router)

@@ -325,6 +325,29 @@ def _generate_response(prompt: str) -> str:
                 except Exception as e:
                     raise Exception(f"[{llm_provider}] error: {str(e)}")
 
+            elif llm_provider == "ollama-cloud":
+                # OpenAI-compatible cloud inference via Ollama Cloud.
+                # Base URL defaults to https://ollama.com/v1; override via
+                # ollama_cloud_base_url in config.toml.
+                # API key is read from ollama_cloud_api_key.
+                # NOTE: the exact Ollama Cloud endpoint and auth scheme must be
+                # confirmed against https://ollama.com documentation — implement
+                # defensively and let operators override the base URL.
+                api_key = config.app.get("ollama_cloud_api_key", "").strip()
+                model_name = config.app.get("ollama_cloud_model_name", "").strip()
+                base_url = config.app.get("ollama_cloud_base_url", "").strip()
+                if not base_url:
+                    base_url = "https://ollama.com/v1"
+                if not api_key:
+                    raise ValueError(
+                        "ollama-cloud: ollama_cloud_api_key is not set, "
+                        "please set it in config.toml."
+                    )
+                if not model_name:
+                    raise ValueError(
+                        "ollama-cloud: ollama_cloud_model_name is not set, "
+                        "please set it in config.toml."
+                    )
             elif llm_provider == "litellm":
                 model_name = config.app.get("litellm_model_name")
 
@@ -1170,14 +1193,28 @@ def generate_video_topics(niche: str, count: int = 10, language: str = "English"
     """Generate evergreen, high-curiosity video TITLE ideas for a faceless niche
     channel. No external trends API - uses the configured LLM. Evergreen by design
     (no dates/news) so the backlog stays usable for months."""
-    prompt = (
-        f"You are a viral short-video strategist for a faceless {niche} YouTube channel.\n"
-        f"Generate {count} highly clickable, curiosity-driven video titles in {language} "
-        f"for cinematic narrated story shorts.\n"
-        f"Rules: 6-12 words each, strong curiosity or emotion, evergreen (no dates/news), "
-        f"each implies a dramatic story arc.\n"
-        f"Return ONLY a JSON array of {count} strings, nothing else."
-    )
+    # Non-breaking prompt override: use user template if set, else keep hardcoded default.
+    try:
+        from app.services import prompts as _prompts_svc
+        _override = _prompts_svc.get_prompt("topics")
+    except Exception:
+        _override = None
+
+    if _override:
+        try:
+            prompt = _override.format(niche=niche, count=count, language=language)
+        except Exception:
+            _override = None  # fall through to default below
+
+    if not _override:
+        prompt = (
+            f"You are a viral short-video strategist for a faceless {niche} YouTube channel.\n"
+            f"Generate {count} highly clickable, curiosity-driven video titles in {language} "
+            f"for cinematic narrated story shorts.\n"
+            f"Rules: 6-12 words each, strong curiosity or emotion, evergreen (no dates/news), "
+            f"each implies a dramatic story arc.\n"
+            f"Return ONLY a JSON array of {count} strings, nothing else."
+        )
     resp = _generate_response(prompt)
     cleaned = re.sub(r"```[a-zA-Z]*", "", resp).replace("```", "").strip()
     titles = []

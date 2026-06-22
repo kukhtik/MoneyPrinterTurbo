@@ -630,3 +630,168 @@ class FontListResponse(BaseResponse):
                 "data": {"fonts": ["STHeitiMedium.ttc", "Charm-Bold.ttf"]},
             }
         }
+
+
+# ---------------------------------------------------------------------------
+# Prompts endpoints (GET /api/v1/prompts, PUT /api/v1/prompts)
+# ---------------------------------------------------------------------------
+
+class PromptStepPatch(BaseModel):
+    """Fields that can be patched for a single prompt step."""
+    template: Optional[str] = Field(
+        default=None,
+        description="New prompt template string with {variable} placeholders.",
+    )
+    model: Optional[str] = Field(
+        default=None,
+        description="Model ID override for this step (empty string clears override).",
+    )
+
+
+class PromptsUpdateRequest(BaseModel):
+    """Body for PUT /api/v1/prompts — partial per-step overrides."""
+    overrides: dict = Field(
+        ...,
+        description=(
+            "Dict mapping step name → {template?, model?}. "
+            "Valid step names: script, long_form, terms, storyboard, review, "
+            "metadata, topics, translate, advisor, image, motion, music."
+        ),
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        # Coerce raw dicts to PromptStepPatch so callers don't need to
+        for key, value in self.overrides.items():
+            if isinstance(value, dict):
+                self.overrides[key] = PromptStepPatch(**value)
+
+
+class PromptsGetResponse(BaseResponse):
+    """GET /api/v1/prompts response — merged default + override view."""
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "status": 200,
+                "message": "success",
+                "data": {
+                    "script": {
+                        "name": "Video Script",
+                        "template": "...",
+                        "variables": ["video_subject", "paragraph_number", "language"],
+                        "default_model": "",
+                        "overridden": False,
+                    }
+                },
+            }
+        }
+
+
+class PromptsUpdateResponse(BaseResponse):
+    """PUT /api/v1/prompts response — same shape as GET after saving."""
+    pass
+
+
+# ---------------------------------------------------------------------------
+# Advisor endpoint (POST /api/v1/advisor)
+# ---------------------------------------------------------------------------
+
+class AdvisorRequest(BaseModel):
+    """Body for POST /api/v1/advisor."""
+    context: dict = Field(
+        ...,
+        description="Arbitrary context object passed to the advisor LLM.",
+    )
+    question: Optional[str] = Field(
+        default=None,
+        max_length=1000,
+        description="Specific question for the advisor. If omitted a generic prompt is used.",
+    )
+
+
+class AdvisorResponse(BaseResponse):
+    """Response from POST /api/v1/advisor."""
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "status": 200,
+                "message": "success",
+                "data": {
+                    "suggestions": [
+                        "Open with a shocking statistic to hook viewers in the first 3 seconds.",
+                        "Use b-roll of cityscapes to reinforce the urban theme.",
+                    ],
+                    "warnings": [
+                        "Avoid discussing competitor brands by name to reduce claim risks.",
+                    ],
+                },
+            }
+        }
+
+
+# ---------------------------------------------------------------------------
+# Ollama Cloud models (GET /api/v1/ollama/models)
+# ---------------------------------------------------------------------------
+
+class OllamaModelItem(BaseModel):
+    id: str = Field(..., description="Model identifier (e.g. 'llama3.1:8b').")
+    name: str = Field(..., description="Human-readable model name.")
+
+
+class OllamaModelsResponse(BaseResponse):
+    """GET /api/v1/ollama/models response."""
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "status": 200,
+                "message": "success",
+                "data": {
+                    "models": [
+                        {"id": "llama3.1:8b", "name": "Llama 3.1 8B"},
+                        {"id": "mistral:7b", "name": "Mistral 7B"},
+                    ],
+                    "source": "api",
+                },
+            }
+        }
+
+
+# ---------------------------------------------------------------------------
+# Topics endpoint (POST /api/v1/topics)
+# ---------------------------------------------------------------------------
+
+class TopicsRequest(BaseModel):
+    """Body for POST /api/v1/topics."""
+    niche: str = Field(
+        ...,
+        min_length=1,
+        max_length=200,
+        description="The niche or category for the video channel (e.g. 'history', 'finance').",
+    )
+    count: Optional[int] = Field(
+        default=10,
+        ge=1,
+        le=50,
+        description="Number of topic ideas to generate.",
+    )
+    language: Optional[str] = Field(
+        default="English",
+        max_length=64,
+        description="Language for the generated titles.",
+    )
+
+
+class TopicsResponse(BaseResponse):
+    """Response from POST /api/v1/topics."""
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "status": 200,
+                "message": "success",
+                "data": {
+                    "topics": [
+                        "The Forgotten Empire That Changed Everything",
+                        "Why This Ancient Trade Route Still Matters Today",
+                    ]
+                },
+            }
+        }
