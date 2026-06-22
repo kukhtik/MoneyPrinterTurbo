@@ -115,28 +115,42 @@ def upload_file(request: Request, file: UploadFile = File(...)):
             message=f"{request_id}: invalid upload path",
         ) from exc
 
-    # 4. Stream file to disk while enforcing max size.
+    # 4. Optimistic size check: if Content-Length is present, reject immediately
+    #    without writing a single byte (avoids partial-file cleanup altogether).
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            cl = int(content_length)
+            if cl > _MAX_FILE_SIZE_BYTES:
+                raise HttpException(
+                    task_id=request_id,
+                    status_code=413,
+                    message=(
+                        f"{request_id}: file exceeds the maximum allowed size of "
+                        f"{_MAX_FILE_SIZE_BYTES // (1024 * 1024)} MB"
+                    ),
+                )
+        except ValueError:
+            pass  # malformed header — fall through to streaming check
+
+    # 5. Stream file to disk while enforcing max size.
     file.file.seek(0)
     written = 0
+    size_exceeded = False
     try:
-        with open(dest_path, "wb") as out_fh:
+        out_fh = open(dest_path, "wb")
+        try:
             while True:
                 chunk = file.file.read(65536)
                 if not chunk:
                     break
                 written += len(chunk)
                 if written > _MAX_FILE_SIZE_BYTES:
-                    out_fh.close()
-                    os.remove(dest_path)
-                    raise HttpException(
-                        task_id=request_id,
-                        status_code=413,
-                        message=(
-                            f"{request_id}: file exceeds the maximum allowed size of "
-                            f"{_MAX_FILE_SIZE_BYTES // (1024 * 1024)} MB"
-                        ),
-                    )
+                    size_exceeded = True
+                    break
                 out_fh.write(chunk)
+        finally:
+            out_fh.close()
     except HttpException:
         raise
     except OSError as exc:
@@ -145,6 +159,20 @@ def upload_file(request: Request, file: UploadFile = File(...)):
             status_code=500,
             message=f"{request_id}: failed to save uploaded file: {exc}",
         ) from exc
+
+    if size_exceeded:
+        try:
+            os.remove(dest_path)
+        except OSError:
+            pass  # removal failure is non-fatal — still return 413
+        raise HttpException(
+            task_id=request_id,
+            status_code=413,
+            message=(
+                f"{request_id}: file exceeds the maximum allowed size of "
+                f"{_MAX_FILE_SIZE_BYTES // (1024 * 1024)} MB"
+            ),
+        )
 
     # 5. Return a relative path (relative to project root) so the client can
     #    pass it directly as custom_audio_file without knowing the server's

@@ -44,10 +44,12 @@ async def voices_preview(body: TtsPreviewRequest):
     tmp.close()
     voice_file = tmp.name
 
+    parsed_voice_name = voice.parse_voice_name(body.voice_name)
+
     def _synthesise() -> Optional[object]:
         return voice.tts(
             text=text,
-            voice_name=body.voice_name,
+            voice_name=parsed_voice_name,
             voice_rate=body.voice_rate if body.voice_rate is not None else 1.0,
             voice_file=voice_file,
             voice_volume=body.voice_volume if body.voice_volume is not None else 1.0,

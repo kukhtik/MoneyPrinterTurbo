@@ -18,7 +18,7 @@ from loguru import logger
 
 from app.controllers import base
 from app.controllers.v1.base import new_router
-from app.models.schema import BatchRequest, BatchStatusResponse
+from app.models.schema import BatchRequest, BatchStartResponse, BatchStatusResponse
 
 router = new_router(dependencies=[Depends(base.verify_token)])
 
@@ -131,12 +131,15 @@ def _run_batch(
             pass  # nothing more we can do
 
 
-@router.post("/batch")
+@router.post("/batch", response_model=BatchStartResponse)
 async def start_batch(body: BatchRequest):
     """Start a batch video generation run.
 
     Returns {batch_id} immediately.  Poll GET /api/v1/batch/{batch_id} for
     state, progress (0-100), results, and error.
+
+    Either ``subjects`` (non-empty list of topic strings) or ``params.niche``
+    must be provided; if neither is present the model validator raises a 422.
     """
     from app.services import state as sm
 
@@ -160,13 +163,17 @@ async def start_batch(body: BatchRequest):
     # Background thread — daemon so it doesn't block server shutdown
     t = threading.Thread(
         target=_run_batch,
-        args=(batch_id, list(body.subjects), params),
+        args=(batch_id, list(body.subjects or []), params),
         daemon=True,
         name=f"batch-{batch_id[:8]}",
     )
     t.start()
 
-    return {"batch_id": batch_id}
+    return BatchStartResponse(
+        status=200,
+        message="success",
+        data={"batch_id": batch_id},
+    )
 
 
 @router.get("/batch/{batch_id}", response_model=BatchStatusResponse)

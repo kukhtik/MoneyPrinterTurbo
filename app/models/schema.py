@@ -3,7 +3,7 @@ from enum import Enum
 from typing import Any, List, Optional, Union
 
 import pydantic
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.config import config
 
@@ -461,7 +461,7 @@ class VoiceListResponse(BaseResponse):
 
 class TtsPreviewRequest(BaseModel):
     voice_name: str = Field(..., description="Voice identifier.")
-    text: str = Field(..., max_length=500, description="Sample text to synthesize.")
+    text: Optional[str] = Field(default=None, max_length=500, description="Sample text to synthesize. If omitted, a default preview phrase is used.")
     voice_rate: Optional[float] = Field(1.0, ge=0.5, le=2.0)
     voice_volume: Optional[float] = Field(1.0, ge=0.0, le=2.0)
 
@@ -476,6 +476,14 @@ class YoutubeUploadRequest(BaseModel):
     description: Optional[str] = Field("", max_length=5000)
     tags: Optional[List[str]] = Field(default_factory=list)
     privacy_status: Optional[str] = Field("private", description="public / unlisted / private")
+    publish_at: Optional[str] = Field(
+        default=None,
+        description=(
+            "RFC 3339 UTC timestamp for scheduled publishing, e.g. '2025-01-15T18:00:00Z'. "
+            "When set, privacy_status is overridden to 'private' and YouTube auto-publishes "
+            "the video at this time."
+        ),
+    )
 
 
 class YoutubeUploadResponse(BaseResponse):
@@ -495,7 +503,7 @@ class YoutubeStatusResponse(BaseResponse):
             "example": {
                 "status": 200,
                 "message": "success",
-                "data": {"configured": False, "authenticated": False},
+                "data": {"configured": False, "authorized": False},
             }
         }
 
@@ -505,11 +513,44 @@ class YoutubeStatusResponse(BaseResponse):
 # ---------------------------------------------------------------------------
 
 class BatchRequest(BaseModel):
-    subjects: List[str] = Field(..., min_length=1, description="List of video subjects to process.")
+    subjects: Optional[List[str]] = Field(
+        default_factory=list,
+        description=(
+            "Explicit list of video subjects to generate. "
+            "Either this or params.niche must be provided."
+        ),
+    )
     params: Optional[dict] = Field(
         default_factory=dict,
-        description="Shared VideoParams overrides applied to every subject.",
+        description="Shared VideoParams overrides applied to every subject. "
+        "May also contain 'niche' (str) + 'count' (int) to auto-generate topics.",
     )
+
+    @model_validator(mode="after")
+    def _require_subjects_or_niche(self) -> "BatchRequest":
+        # Strip empty/whitespace-only strings from subjects
+        if self.subjects is not None:
+            self.subjects = [s for s in self.subjects if s and s.strip()]
+        niche = (self.params or {}).get("niche", "")
+        has_subjects = bool(self.subjects)
+        has_niche = bool(niche and str(niche).strip())
+        if not has_subjects and not has_niche:
+            raise ValueError(
+                "Either 'subjects' (non-empty list) or params.niche must be provided."
+            )
+        return self
+
+
+class BatchStartResponse(BaseResponse):
+    """Returned immediately when a batch run is accepted."""
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "status": 200,
+                "message": "success",
+                "data": {"batch_id": "a1b2c3d4e5f6"},
+            }
+        }
 
 
 class BatchStatusResponse(BaseResponse):

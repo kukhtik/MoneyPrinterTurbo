@@ -8,7 +8,7 @@ import glob
 import os
 from typing import Optional
 
-from fastapi import Depends, Query, Request
+from fastapi import Depends, HTTPException, Query, Request
 
 from app.controllers import base
 from app.controllers.v1.base import new_router
@@ -205,20 +205,36 @@ def list_voices(
     server_filter = (tts_server or "").strip().lower()
     voices = []
 
-    if not server_filter or server_filter == "azure":
-        for raw in voice_svc.get_all_azure_voices():
-            voices.append(_parse_voice_entry(raw, "azure"))
+    try:
+        if not server_filter or server_filter == "azure":
+            for raw in voice_svc.get_all_azure_voices():
+                voices.append(_parse_voice_entry(raw, "azure"))
 
-    if not server_filter or server_filter == "siliconflow":
-        for raw in voice_svc.get_siliconflow_voices():
-            voices.append(_parse_voice_entry(raw, "siliconflow"))
+        if not server_filter or server_filter == "siliconflow":
+            for raw in voice_svc.get_siliconflow_voices():
+                voices.append(_parse_voice_entry(raw, "siliconflow"))
 
-    if not server_filter or server_filter == "gemini":
-        for raw in voice_svc.get_gemini_voices():
-            voices.append(_parse_voice_entry(raw, "gemini"))
+        if not server_filter or server_filter == "gemini":
+            for raw in voice_svc.get_gemini_voices():
+                voices.append(_parse_voice_entry(raw, "gemini"))
 
-    if not server_filter or server_filter == "mimo":
-        for raw in voice_svc.get_mimo_voices():
-            voices.append(_parse_voice_entry(raw, "mimo"))
+        if not server_filter or server_filter == "mimo":
+            for raw in voice_svc.get_mimo_voices():
+                voices.append(_parse_voice_entry(raw, "mimo"))
+
+    except (OSError, IOError, FileNotFoundError) as exc:
+        from loguru import logger
+        logger.error(f"[list_voices] failed to load voice data: {exc}")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to load voice list: voice data file is missing or unreadable.",
+        )
+    except Exception as exc:
+        from loguru import logger
+        logger.error(f"[list_voices] unexpected error loading voices: {exc}")
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to load voice list due to an unexpected error.",
+        )
 
     return utils.get_response(200, {"voices": voices})

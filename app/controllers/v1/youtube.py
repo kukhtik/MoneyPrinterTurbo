@@ -101,6 +101,7 @@ async def youtube_upload_video(body: YoutubeUploadRequest):
             description=body.description or "",
             tags=tags,
             privacy=privacy,
+            publish_at=body.publish_at or None,
         )
 
     try:

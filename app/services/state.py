@@ -166,8 +166,18 @@ class RedisState(BaseState):
         total = 0
         while True:
             cursor, keys = self._redis.scan(cursor, count=page_size)
+
+            # Filter out non-task keys: task_log:* and batch:* are side-car
+            # keys used for log buffers and batch state, not video task records.
+            task_keys = []
+            for key in keys:
+                key_str = key.decode("utf-8") if isinstance(key, bytes) else key
+                if key_str.startswith(_REDIS_LOG_KEY_PREFIX) or key_str.startswith(_REDIS_BATCH_KEY_PREFIX):
+                    continue
+                task_keys.append(key)
+
             batch_start = total
-            batch_size = len(keys)
+            batch_size = len(task_keys)
             total += batch_size
 
             # Redis SCAN 是分批返回 key。分页切片必须基于"当前批次起始索引"
@@ -176,7 +186,7 @@ class RedisState(BaseState):
             if batch_start < end and total > start:
                 slice_start = max(0, start - batch_start)
                 slice_end = min(batch_size, end - batch_start)
-                for key in keys[slice_start:slice_end]:
+                for key in task_keys[slice_start:slice_end]:
                     task_data = self._redis.hgetall(key)
                     task = {
                         k.decode("utf-8"): self._convert_to_original_type(v)
