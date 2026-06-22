@@ -1,65 +1,104 @@
-# MoneyPrinterTurbo 💸
+# MoneyPrinterTurbo · Storybeam 💸
 
-> **Активный форк / кастомная ветка для автоматической генерации и публикации short-видео.**  
-> **Репозиторий:** https://github.com/kukhtik/MPT  
+> **Активный форк для автоматической генерации и публикации short-видео.**
+> **Репозиторий:** https://github.com/kukhtik/MPT
 > **Оригинал:** [harry0703/MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo)
 
 ---
 
 ## Что это
 
-MoneyPrinterTurbo (MPT) — это backend + WebUI для генерации short-видео по одному слову / фразе / сценарию.
+MoneyPrinterTurbo (MPT) — backend + интерфейсы для генерации short-видео по одной теме/фразе/сценарию.
+Из темы автоматически собирается: сценарий (LLM) → видеоматериалы (сток или AI-картинки) → озвучка → субтитры → фоновая музыка → финальный рендер 9:16 (1080×1920) или 16:9. Плюс публикация на **YouTube / TikTok / Instagram**.
 
-Из темы автоматически собирается:
-- сценарий (LLM),
-- поиск / генерация видеоматериалов (Pexels, Pixabay, локальные файлы, AI-изображения),
-- озвучка (Edge TTS / Azure / OpenAI / MiniMax / SiliconFlow / MIMO и др.),
-- субтитры,
-- фоновая музыка,
-- финальный рендер в 9:16 (1080×1920) или 16:9 (1920×1080).
-
-Дополнительно: cross-post на **YouTube**, **TikTok** и **Instagram**.
+**Storybeam** — это новый React-фронтенд этого репозитория (`frontend/`), основной интерфейс для работы.
 
 ---
 
-## Основные возможности
+## Интерфейсы
 
-| Блок | Что умеет |
+| Интерфейс | Запуск | Адрес | Назначение |
+|-----------|--------|-------|------------|
+| **Storybeam (React/Vite)** | `cd frontend && npm run dev` | http://127.0.0.1:5173 | **Основной UI.** Ходит в REST API через прокси `/api`. |
+| **REST API (FastAPI)** | `python main.py` | http://127.0.0.1:8080 · `/docs` | Бэкенд. Все ручки `/api/v1/*`. Требует `X-Api-Key`. |
+| **Telegram-бот** | `python run_telegram_bot.py` | @-бот | Управление генерацией из Telegram. Клиент REST API. |
+| **Streamlit WebUI (legacy)** | `sh webui.sh` | http://127.0.0.1:8501 | Старый интерфейс, работает с сервисами in-process. |
+
+---
+
+## 🔑 Ключи: какие нужны и где получить
+
+Все ключи кладутся в **`config.toml`** (он в `.gitignore` — **в git не коммитить**). Скопируй `config.example.toml → config.toml` и заполни нужные.
+
+### A. Обязательные для текущего («премиум») стека
+
+| Ключ в `config.toml` | Для чего | Где получить | Примечание |
+|----------------------|----------|--------------|------------|
+| `gemini_api_key` | **Один ключ на всё, кроме голоса:** текст (`gemini-2.5-flash`), картинки **Nano Banana 2** (`gemini-3.1-flash-image`), анимация **Veo** i2v | **Google AI Studio** → https://aistudio.google.com/apikey | Для Veo и Nano Banana 2 нужен **платный** план (привязанная карта в Google Cloud / AI Studio). Из РФ/СНГ — только через гео-туннель (см. ниже). |
+| `elevenlabs_api_key` | Озвучка (`eleven_multilingual_v2`, кинематографичный голос) | **ElevenLabs** → https://elevenlabs.io → *Profile → API Keys* | Из РФ/СНГ — через туннель (Cloudflare блокирует CIS-IP). |
+| `api_key` (секция `[app]`) | **Локальный ключ доступа к Storybeam** (форма «Enter your API Key») | **Придумываешь сам** — это не внешний сервис | Любая строка, напр. `sb_xxxxxxxx`. Браузер запоминает её в localStorage. Фронт шлёт её в заголовке `X-Api-Key`, API сверяет с этим значением. |
+
+### B. Telegram-бот (если нужен)
+
+| Ключ | Где получить |
+|------|--------------|
+| `[telegram] bot_token` + `[telegram] enabled = true` | **@BotFather** → https://t.me/BotFather → `/newbot` → имя → username → токен вида `123456789:AAE...` |
+
+### C. Гео-доступ (РФ/СНГ) — не ключ, а туннель
+
+Google (Gemini/Veo) и ElevenLabs **блокируют IP из СНГ**. Нужен SSH-SOCKS-туннель через VM в поддерживаемом регионе (напр. GCE `us-central1`). Поднимается скриптом **`run.sh`** (`SOCKS_PORT=1080`), а в `config.toml` указывается прокси:
+```toml
+[proxy]
+http  = "socks5h://127.0.0.1:1080"
+https = "socks5h://127.0.0.1:1080"
+```
+VM создаётся в **Google Cloud Console** → Compute Engine: https://console.cloud.google.com/compute (free-tier e2-micro достаточно).
+
+### D. Опционально — видеостоки (только при `video_source = "pexels"/"pixabay"`)
+
+| Ключ | Где получить |
+|------|--------------|
+| `pexels_api_keys` | https://www.pexels.com/api/ (бесплатно) |
+| `pixabay_api_keys` | https://pixabay.com/api/docs/ (бесплатно) |
+
+### E. Опционально — альтернативные LLM (вместо Gemini)
+
+| Ключ | Провайдер / где получить |
+|------|--------------------------|
+| `openai_api_key` (+ `openai_base_url`) | **OpenAI**: https://platform.openai.com/api-keys · или **OpenRouter** (`base_url = https://openrouter.ai/api/v1`): https://openrouter.ai/keys |
+| `deepseek_api_key` | https://platform.deepseek.com/api_keys |
+| `qwen_api_key` | DashScope / Aliyun: https://bailian.console.aliyun.com |
+| `moonshot_api_key` | https://platform.moonshot.cn |
+| `grok_api_key` | xAI: https://console.x.ai |
+| `modelscope_api_key` | https://modelscope.cn |
+| `aihubmix_api_key` | https://aihubmix.com |
+| `[siliconflow] api_key` | https://siliconflow.cn |
+| `ollama_cloud_api_key` | https://ollama.com (или локальный Ollama без ключа) |
+
+### F. Опционально — альтернативные картинки/анимация (вместо Gemini/Veo)
+
+| Ключ | Провайдер / где получить |
+|------|--------------------------|
+| `minimax_api_key` | **MiniMax** (image-01, Hailuo i2v, музыка): https://platform.minimaxi.com |
+| `kling_access_key` + `kling_secret_key` | **Kling / Kolors** (картинки + видео): https://klingai.com → API |
+| `luma_api_key` | **Luma Dream Machine**: https://lumalabs.ai/dream-machine/api |
+| `viggle_api_key` | **Viggle**: https://viggle.ai |
+| `hf_token` | **Hugging Face** (бесплатные SVD/LTX i2v через Spaces; модели whisper): https://huggingface.co/settings/tokens |
+| `pollinations_api_key` | **Pollinations** — бесплатно, ключ не обязателен: https://pollinations.ai |
+
+### G. Опционально — альтернативная озвучка
+
+| Ключ | Провайдер |
 |------|-----------|
-| **Генерация видео** | Тема → сценарий → материалы → озвучка → субтитры → монтаж. Batch-генерация. |
-| **Источники видео** | Pexels, Pixabay, локальные файлы, AI-истории (`story` pipeline: AI-изображения + анимация). |
-| **LLM-провайдеры** | OpenAI, Azure, Gemini, Anthropic Claude, DeepSeek, Qwen, MiniMax, Moonshot, Ollama, AIHubMix, Pollinations, ModelScope, ERNIE, gpt4free, one-api. |
-| **Озвучка** | Edge TTS (бесплатно), Azure TTS V2, OpenAI, Gemini, SiliconFlow, MiniMax, MIMO, `no-voice`. |
-| **Субтитры** | `edge` (быстро, по таймкодам TTS) или `whisper` (точнее, локальная транскрипция). |
-| **Фоновая музыка** | Собственные треки из `resource/songs`, регулировка громкости. |
-| **Публикация** | YouTube Data API v3 (OAuth), TikTok / Instagram через [Upload-Post](https://upload-post.com). |
-| **Интерфейсы** | Streamlit WebUI (`webui/Main.py`) и REST API (`app/controllers/v1/`). |
-| **Story pipeline** | Генерация "историй-напоминаний": хук → история → мораль; AI-картинки в едином стиле + image-to-video (Kling / MiniMax / fallback Ken Burns). |
+| `[azure] speech_key` + `azure_api_key`/`azure_base_url` | **Azure Speech**: https://portal.azure.com → Speech resource |
+| (по умолчанию) **Edge TTS** | Бесплатно, без ключа |
 
----
+### H. Публикация
 
-## Архитектура
-
-```
-┌─────────────┐      ┌──────────────┐      ┌────────────────────────────┐
-│   WebUI     │      │  FastAPI     │      │      Service Layer         │
-│  Streamlit  │◄────►│   REST API   │◄────►│  llm · voice · subtitle ·  │
-│             │      │ /api/v1/...  │      │  video · material · music ·│
-└─────────────┘      └──────────────┘      │  story · image_gen ·       │
-                                           │  youtube_upload ·          │
-                                           │  upload_post · batch       │
-                                           └────────────────────────────┘
-```
-
-Ключевые модули:
-- `app/services/video.py` — монтаж и рендер.
-- `app/services/material.py` — поиск и скачивание видеоматериалов.
-- `app/services/llm.py` — взаимодействие с LLM, генерация сценариев и терминов.
-- `app/services/voice.py` — TTS и озвучка.
-- `app/services/story.py` + `image_gen.py` — story pipeline.
-- `app/services/subtitle.py` — субтитры.
-- `app/controllers/v1/video.py` + `llm.py` — REST endpoints.
-- `webui/Main.py` — Streamlit-интерфейс (работает in-process, не через API).
+| Что | Где получить |
+|-----|--------------|
+| `youtube_client_secret_file` (JSON, OAuth Desktop) | **Google Cloud Console** → *APIs & Services → Credentials* → OAuth client ID (тип **Desktop**); включить **YouTube Data API v3**. https://console.cloud.google.com/apis/credentials |
+| `upload_post_api_key` + `upload_post_username` | **Upload-Post** (TikTok/Instagram): https://upload-post.com |
 
 ---
 
@@ -68,179 +107,157 @@ MoneyPrinterTurbo (MPT) — это backend + WebUI для генерации sho
 | Компонент | Минимум | Рекомендуется |
 |-----------|---------|---------------|
 | Python | 3.11 | 3.11–3.12 |
-| CPU | 4 ядра | 6–8 ядер |
+| Node.js | 18 | 20+ (для Storybeam-фронта) |
 | RAM | 4 GB | 16+ GB |
-| GPU | не обязателен | 4–8 GB VRAM для faster-whisper / быстрого рендера |
-| ffmpeg | автозагрузка или системный | системный, путь через `ffmpeg_path` |
+| ffmpeg | системный | системный, путь через `ffmpeg_path` |
 
 ---
 
 ## Установка
 
-Рекомендуется использовать [uv](https://docs.astral.sh/uv/).
-
 ```shell
 git clone https://github.com/kukhtik/MPT.git
 cd MPT
+
+# Python-зависимости (рекомендуется uv)
 uv python install 3.11
 uv sync --frozen
-```
+# либо: python3.11 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt
 
-Альтернатива через `venv` + `pip`:
+# Фронтенд Storybeam
+cd frontend && npm install && cd ..
 
-```shell
-python3.11 -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-### Конфигурация
-
-1. Скопируй `config.example.toml` → `config.toml`.
-2. Заполни ключи:
-   - `pexels_api_keys` или `pixabay_api_keys` (для поиска видео),
-   - `llm_provider` и соответствующий API-ключ (OpenAI, Gemini, DeepSeek и т.д.),
-   - (опционально) Azure TTS, MiniMax, Kling, Upload-Post, YouTube OAuth.
-3. Никакие токены не коммитьте — `config.toml` уже в `.gitignore`.
-
----
-
-## Запуск
-
-### WebUI
-
-```shell
-# Windows
-.\webui.bat
-
-# macOS / Linux
-uv run streamlit run ./webui/Main.py --browser.gatherUsageStats=False
-# или
-sh webui.sh
-```
-
-Откроется http://127.0.0.1:8501
-
-### API-сервер
-
-```shell
-uv run python main.py
-```
-
-API будет на http://127.0.0.1:8080/docs (Swagger) или http://127.0.0.1:8080/redoc
-
-### Docker
-
-```shell
-docker-compose up
-# или
-docker compose up
+# Конфиг
+cp config.example.toml config.toml   # затем заполни ключи (см. раздел 🔑 выше)
 ```
 
 ---
 
-## REST API
+## Запуск (все три сервиса)
 
-| Метод | Путь | Описание |
-|-------|------|----------|
-| POST | `/api/v1/videos` | Создать видео |
-| POST | `/api/v1/subtitle` | Сгенерировать субтитры |
-| POST | `/api/v1/audio` | Сгенерировать аудио |
-| GET | `/api/v1/tasks` | Список задач |
-| GET | `/api/v1/tasks/{task_id}` | Статус задачи |
-| DELETE | `/api/v1/tasks/{task_id}` | Удалить задачу |
-| GET/POST | `/api/v1/musics` | Список / загрузка BGM |
-| GET/POST | `/api/v1/video_materials` | Список / загрузка материалов |
-| GET | `/api/v1/stream/{file_path}` | Стриминг видео |
-| GET | `/api/v1/download/{file_path}` | Скачать файл |
-| POST | `/api/v1/scripts` | Сгенерировать сценарий |
-| POST | `/api/v1/terms` | Сгенерировать поисковые термины |
-| POST | `/api/v1/social-metadata` | Сгенерировать заголовки / описание |
+> Порт API задаётся ключами верхнего уровня `listen_host` / `listen_port` (по умолчанию `8080`). Если 8080 занят — поставь, напр., `8081`, и **синхронно** поправь цель прокси в `frontend/vite.config.ts`.
 
-> **Примечание:** авторизация endpoint'ов на текущий момент отключена (`video.py:37`, `llm.py:16`). Инфраструктура авторизации есть, но не используется.
+**1. API-сервер**
+```shell
+.venv/bin/python main.py          # http://127.0.0.1:8080  (Swagger: /docs)
+```
+
+**2. Storybeam (фронтенд)**
+```shell
+cd frontend
+npm run dev -- --host 127.0.0.1 --port 5173    # http://127.0.0.1:5173
+```
+Открой http://127.0.0.1:5173 и введи в форме значение `[app].api_key`.
+
+**3. Telegram-бот**
+```shell
+# в config.toml: [telegram] enabled = true, bot_token = "..."
+.venv/bin/python run_telegram_bot.py
+```
+> ⚠️ У одного бот-токена может быть **только один** активный поллер. Не запускай вторую копию (другой терминал/сервер) — оба начнут ловить `Conflict: terminated by other getUpdates`.
+
+**4. Гео-туннель (РФ/СНГ)** — до запуска API/бота:
+```shell
+sh run.sh        # поднимает SSH-SOCKS на 127.0.0.1:1080
+```
 
 ---
 
-## Режимы генерации видео
+## Авторизация API
 
-`video_source` в `config.toml`:
+Все ручки `/api/v1/*` защищены заголовком **`X-Api-Key`** (`Depends(verify_token)` на каждом роутере).
+- Ожидаемое значение — `config.app.api_key`.
+- Если `api_key` пустой → API отвечает `500 "api_key is not configured"`.
+- Неверный/отсутствующий ключ → `401`.
+- Storybeam подставляет ключ автоматически (хранит в localStorage); Telegram-клиент — из конфига.
+
+---
+
+## Story pipeline (AI-видео)
+
+Режим `video_source = "story"` — «истории-напоминания»: **хук → конкретная история с деталями → мораль**.
+
+1. `research.py` — факты из Wikipedia (грузит источник, чтобы LLM не выдумывал).
+2. `llm.generate_documentary_script` — сценарий по источнику (один угол, без «воды»).
+3. `llm.generate_storyboard` — раскадровка.
+4. `llm.review_storyboard` — **факт-чек + арт-дирекшн**: убирает анахронизмы/выдумки, держит единый стиль, прячет слабые места ИИ.
+5. `image_gen.py` — картинки в едином стиле.
+6. `story.py` — оживление (image-to-video) либо Ken Burns (ffmpeg zoompan).
+7. Монтаж `assemble_ffmpeg`: нормализация + переходы (xfade dissolve) + субтитры + аудио.
+8. (опц.) `localize.make_multilang` — переозвучка под другие языки с переиспользованием визуала.
+
+**Пресеты стиля:** `cinematic_parable`, `oil_painting`, `realistic_film`, `flat_illustration`, `soviet`.
+
+### Премиум-стек (Gemini + Veo + ElevenLabs) — ключи в `config.toml`
+```toml
+gemini_image_model  = "gemini-3.1-flash-image"        # Nano Banana 2 (grounding, единый стиль)
+story_i2v_provider  = "veo"
+veo_model           = "veo-3.1-lite-generate-preview" # Veo Lite i2v (дёшево; GA: veo-3.0-fast-generate-001)
+story_i2v_scenes    = 99                              # сколько первых сцен оживлять (99 = все; 2 = только хук)
+story_factcheck     = true                            # review_storyboard перед генерацией
+assembler           = "ffmpeg"                        # сборка без OOM
+story_transition    = "dissolve"
+subtitle_provider   = "whisper"                       # faster-whisper (точнее по таймингу)
+story_style_prompt  = "flat_illustration"
+```
+> Дефолты в коде — стабильные GA-модели (`gemini-2.5-flash-image`, `veo-3.0-fast`). Премиум-модели (NB2, Veo Lite) включаются ключами выше. См. также комментарии в `config.example.toml`.
+
+---
+
+## Режимы `video_source`
 
 | Значение | Описание |
 |----------|----------|
-| `pexels` | Поиск бесплатных видео на Pexels (по умолчанию). |
+| `pexels` | Поиск бесплатных видео на Pexels. |
 | `pixabay` | Поиск бесплатных видео на Pixabay. |
-| `local` | Использовать локальные видеоматериалы. |
-| `story` | AI-генерация изображений в едином стиле + анимация (Kling / MiniMax / fallback Ken Burns). |
+| `local` | Локальные видеоматериалы. |
+| `story` | AI-картинки в едином стиле + анимация (Gemini/Veo либо Kling/MiniMax/Ken Burns). |
 
 ---
 
-## Story pipeline
+## Публикация
 
-Специальный режим для "историй-напоминаний":
-
-1. LLM пишет сценарий: хук → конкретная история с деталями → мораль.
-2. LLM делает раскадровку.
-3. `image_gen.py` генерирует картинки в едином стиле (Pollinations, MiniMax, OpenAI, Kling).
-4. `story.py` оживляет картинки (image-to-video) или использует Ken Burns.
-5. Стандартный монтаж: субтитры + фоновая музыка.
-
-Пресеты стиля: `cinematic_parable`, `oil_painting`, `realistic_film`, `flat_illustration`, `soviet`.
-
----
-
-## Публикация видео
-
-### YouTube
-
-Настройки в `config.toml`:
-
+**YouTube** (`config.toml`):
 ```toml
 [app]
-youtube_client_secret_file = "youtube_client_secret.json"  # OAuth Desktop client_secret
+youtube_client_secret_file = "youtube_client_secret.json"
 youtube_token_file = "storage/youtube_token.json"
-youtube_privacy_status = "private"  # private | unlisted | public
-youtube_category_id = "22"
-youtube_tags = "shorts,viral,ai"
+youtube_privacy_status = "private"   # private | unlisted | public
 ```
-
 Первичная авторизация:
-
 ```shell
 PYTHONPATH=. .venv/bin/python -m app.services.youtube_upload auth
 ```
 
-### TikTok / Instagram
-
-Через Upload-Post API:
-
+**TikTok / Instagram** (через Upload-Post):
 ```toml
 [app]
 upload_post_enabled = true
-upload_post_api_key = "your_api_key"
-upload_post_username = "your_username"
+upload_post_api_key = "..."
+upload_post_username = "..."
 upload_post_platforms = ["tiktok", "instagram"]
 ```
 
 ---
 
-## Аудит и документация
+## REST API (основные ручки)
 
-В репозитории есть собственная документация по текущему состоянию:
-
-- `SPEC.md` — полная спецификация VideoFactory (pipeline + orchestrator + factory).
-- `AUDIT_REPORT.md` — аудит SPEC.md: критические и важные замечания.
-- `docs/analysis/DEAD_CODE_INVENTORY.md` — инвентаризация неиспользуемого кода и актуальная карта REST API.
-- `docs/analysis/SECURITY_AUDIT.md` — аудит безопасности.
-- `docs/analysis/ECONOMICS_SHORTS_VS_LONG.md` — анализ экономики short vs long.
+`POST /api/v1/videos` · `/api/v1/batch` · `/api/v1/scripts` · `/api/v1/terms` · `/api/v1/subtitle` · `/api/v1/audio` ·
+`GET|POST /api/v1/genres` (+ `PUT|DELETE /{id}`) · `GET|PUT /api/v1/prompts` · `POST /api/v1/advisor` · `POST /api/v1/topics` ·
+`GET|POST /api/v1/musics` · `GET|POST /api/v1/video_materials` · `GET /api/v1/voices` · `POST /api/v1/voices/preview` ·
+`GET /api/v1/tasks` (+ `/{id}`, `DELETE`, `POST /{id}/translate`) · `POST /api/v1/social-metadata` ·
+`GET /api/v1/youtube/status` · `POST /api/v1/youtube/upload` · `GET /api/v1/stream|download/{path}` ·
+`GET /api/v1/config` · `PUT /api/v1/config`. Полный список — в `/docs`.
 
 ---
 
-## Известные проблемы и TODO
+## Доп. документация
 
-- **Мёртвый код:** несколько целых модулей не используются (`luma.py`, `kling.py` как обёртка, `minimax.py` как обёртка, `localize.py`, `research.py`, `controllers/ping.py`). Детали в `docs/analysis/DEAD_CODE_INVENTORY.md`.
-- **WebUI не использует API:** Streamlit вызывает сервисы in-process. Для React SPA нужно будет добавить endpoint'ы для preview-озвучки, YouTube upload и batch scheduling.
-- **Авторизация отключена:** `/api/v1/*` endpoint'ы сейчас открыты. Auth-инфраструктура сохранена, но dependency закомментирована.
-- **Конфиг `save_config()` сохраняет не все секции** — runtime-изменения `[whisper]` / `[proxy]` могут теряться.
+- `SPEC.md` — спецификация VideoFactory (pipeline + orchestrator + factory).
+- `AUDIT_REPORT.md` — аудит SPEC.md.
+- `docs/analysis/DEAD_CODE_INVENTORY.md` — карта REST API и неиспользуемого кода.
+- `docs/analysis/SECURITY_AUDIT.md` — аудит безопасности.
+- `docs/analysis/ECONOMICS_SHORTS_VS_LONG.md` — экономика short vs long.
 
 ---
 
@@ -248,9 +265,7 @@ upload_post_platforms = ["tiktok", "instagram"]
 
 [MIT](LICENSE)
 
----
-
 ## Благодарности
 
-- Оригинальный проект: [harry0703/MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo)
-- MoviePy 2.x, FastAPI, Streamlit, uv, faster-whisper.
+- Оригинал: [harry0703/MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo)
+- FastAPI, React/Vite, Streamlit, ffmpeg, faster-whisper, python-telegram-bot, uv.
