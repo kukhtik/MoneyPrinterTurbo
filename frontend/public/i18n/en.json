@@ -1,0 +1,82 @@
+{
+  "nav": {
+    "create": "Create",
+    "library": "Library",
+    "settings": "Settings"
+  },
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "confirm": "Confirm",
+    "close": "Close",
+    "loading": "Loading…",
+    "error": "Error",
+    "retry": "Retry",
+    "submit": "Submit",
+    "generate": "Generate",
+    "preview": "Preview",
+    "upload": "Upload",
+    "download": "Download",
+    "copy": "Copy",
+    "edit": "Edit",
+    "back": "Back",
+    "next": "Next",
+    "finish": "Finish",
+    "reset": "Reset",
+    "search": "Search",
+    "filter": "Filter",
+    "status": {
+      "pending": "Pending",
+      "processing": "Processing",
+      "completed": "Completed",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    }
+  },
+  "apiKey": {
+    "title": "Enter your API Key",
+    "description": "A valid API key is required to use Storybeam. It will be stored locally in your browser.",
+    "placeholder": "sk-…",
+    "save": "Save & Continue",
+    "invalid": "Invalid or missing API key. Please try again."
+  },
+  "create": {
+    "title": "Create Video",
+    "subjectLabel": "Topic / Subject",
+    "subjectPlaceholder": "What should the video be about?",
+    "scriptLabel": "Script",
+    "scriptPlaceholder": "Enter your script or generate one…",
+    "generateScript": "Generate Script",
+    "voiceLabel": "Voice",
+    "languageLabel": "Language",
+    "generateVideo": "Generate Video"
+  },
+  "library": {
+    "title": "Library",
+    "empty": "No videos yet. Go to Create to start one.",
+    "deleteConfirm": "Delete this task?"
+  },
+  "settings": {
+    "title": "Settings",
+    "categories": {
+      "llm": "LLM",
+      "voice": "Voice",
+      "stock": "Stock Media",
+      "subtitles": "Subtitles",
+      "translation": "Translation Languages",
+      "genres": "Genres",
+      "prompts": "Prompts",
+      "advisor": "Advisor",
+      "publish": "Publishing",
+      "whisper": "Whisper",
+      "network": "Network",
+      "tasks": "Tasks",
+      "app": "App"
+    }
+  },
+  "theme": {
+    "dark": "Dark",
+    "light": "Light"
+  }
+}

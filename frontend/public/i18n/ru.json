@@ -1,0 +1,82 @@
+{
+  "nav": {
+    "create": "Создать",
+    "library": "Библиотека",
+    "settings": "Настройки"
+  },
+  "common": {
+    "save": "Сохранить",
+    "cancel": "Отмена",
+    "delete": "Удалить",
+    "confirm": "Подтвердить",
+    "close": "Закрыть",
+    "loading": "Загрузка…",
+    "error": "Ошибка",
+    "retry": "Повторить",
+    "submit": "Отправить",
+    "generate": "Генерировать",
+    "preview": "Предпросмотр",
+    "upload": "Загрузить",
+    "download": "Скачать",
+    "copy": "Копировать",
+    "edit": "Редактировать",
+    "back": "Назад",
+    "next": "Далее",
+    "finish": "Завершить",
+    "reset": "Сбросить",
+    "search": "Поиск",
+    "filter": "Фильтр",
+    "status": {
+      "pending": "Ожидание",
+      "processing": "Обработка",
+      "completed": "Завершено",
+      "failed": "Ошибка",
+      "cancelled": "Отменено"
+    }
+  },
+  "apiKey": {
+    "title": "Введите API-ключ",
+    "description": "Для работы со Storybeam необходим действительный API-ключ. Он будет сохранён локально в вашем браузере.",
+    "placeholder": "sk-…",
+    "save": "Сохранить и продолжить",
+    "invalid": "Неверный или отсутствующий API-ключ. Попробуйте ещё раз."
+  },
+  "create": {
+    "title": "Создать видео",
+    "subjectLabel": "Тема / Сюжет",
+    "subjectPlaceholder": "О чём должно быть видео?",
+    "scriptLabel": "Сценарий",
+    "scriptPlaceholder": "Введите сценарий или сгенерируйте…",
+    "generateScript": "Сгенерировать сценарий",
+    "voiceLabel": "Голос",
+    "languageLabel": "Язык",
+    "generateVideo": "Создать видео"
+  },
+  "library": {
+    "title": "Библиотека",
+    "empty": "Видео пока нет. Перейдите в «Создать», чтобы начать.",
+    "deleteConfirm": "Удалить эту задачу?"
+  },
+  "settings": {
+    "title": "Настройки",
+    "categories": {
+      "llm": "LLM",
+      "voice": "Озвучка",
+      "stock": "Сток",
+      "subtitles": "Субтитры",
+      "translation": "Языки перевода",
+      "genres": "Жанры",
+      "prompts": "Промпты",
+      "advisor": "Советчик",
+      "publish": "Публикация",
+      "whisper": "Whisper",
+      "network": "Сеть",
+      "tasks": "Задачи",
+      "app": "Приложение"
+    }
+  },
+  "theme": {
+    "dark": "Тёмная",
+    "light": "Светлая"
+  }
+}
