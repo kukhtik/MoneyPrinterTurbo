@@ -34,8 +34,8 @@ from app.services import task as tm
 from app.utils import file_security, utils
 
 # 认证依赖项
-# router = new_router(dependencies=[Depends(base.verify_token)])
-router = new_router()
+router = new_router(dependencies=[Depends(base.verify_token)])
+# router = new_router()
 
 _enable_redis = config.app.get("enable_redis", False)
 _redis_host = config.app.get("redis_host", "localhost")
@@ -219,7 +219,16 @@ def delete_video(request: Request, task_id: str = Path(..., description="Task ID
     task = sm.state.get_task(task_id)
     if task:
         tasks_dir = utils.task_dir()
-        current_task_dir = os.path.join(tasks_dir, task_id)
+        try:
+            current_task_dir = file_security.resolve_path_within_directory(
+                tasks_dir, task_id
+            )
+        except ValueError:
+            raise HttpException(
+                task_id=request_id,
+                status_code=400,
+                message=f"{request_id}: invalid task id",
+            )
         if os.path.exists(current_task_dir):
             shutil.rmtree(current_task_dir)
 

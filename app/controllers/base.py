@@ -19,8 +19,15 @@ def get_api_key(request: Request):
 
 
 def verify_token(request: Request):
+    expected = config.app.get("api_key", "")
+    if not expected:
+        raise HttpException(
+            task_id=get_task_id(request),
+            status_code=500,
+            message="api_key is not configured",
+        )
     token = get_api_key(request)
-    if token != config.app.get("api_key", ""):
+    if token != expected:
         request_id = get_task_id(request)
         request_url = request.url
         user_agent = request.headers.get("user-agent")

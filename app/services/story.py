@@ -71,9 +71,10 @@ def _get_tls_verify() -> bool:
     return bool(tls_verify)
 
 
-def _download_to(url: str, output_path: str) -> str:
+def _download_to(url: str, output_path: str, headers: dict = None) -> str:
     r = requests.get(
         url,
+        headers=headers,
         timeout=(60, 600),
         stream=True,
         proxies=config.proxy,
@@ -437,7 +438,11 @@ def _animate_veo(image_path: str, motion_prompt: str, duration: int, output_path
             if not uri:
                 raise ValueError(f"veo: no video uri in response: {str(data)[:300]}")
             sep = "&" if "?" in uri else "?"
-            return _download_to(f"{uri}{sep}key={api_key}", output_path)
+            # Gemini Veo download URL must carry the key as a header, not a query
+            # parameter, to avoid leaking the key into proxy/server logs.
+            return _download_to(
+                f"{uri}{sep}key={api_key}", output_path, headers={"x-goog-api-key": api_key}
+            )
     raise TimeoutError(f"veo i2v timeout after {max_wait}s")
 
 
