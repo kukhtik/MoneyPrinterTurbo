@@ -158,7 +158,7 @@ export default function Create() {
   const topicMutation = useMutation({
     mutationFn: () =>
       topicGenerateApi.generate({
-        niche: subject.trim() || "general",
+        niche: subject.trim() || (selectedGenre?.defaults?.niche as string | undefined) || "general",
         count: 1,
         language: params.language,
       }),
@@ -187,6 +187,7 @@ export default function Create() {
         font_size: subtitleFontSize,
         text_fore_color: subtitleColor,
         paragraph_number: params.paragraphNumber,
+        style_prompt: selectedGenre?.style_prompt || undefined,
         genre_id: selectedGenre?.id,
       };
       return tasksApi.create(req);
