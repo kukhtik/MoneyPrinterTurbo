@@ -405,56 +405,37 @@ def _generate_response(
                     raise Exception(f"[{llm_provider}] returned an empty response")
 
             if llm_provider == "gemini":
-                import google.generativeai as genai
+                from google import genai
+                from google.genai import types
 
-                if not base_url:
-                    genai.configure(api_key=api_key, transport="rest")
-                else:
-                    genai.configure(api_key=api_key, transport="rest", client_options={'api_endpoint': base_url})
+                client_kwargs = {"api_key": api_key}
+                if base_url:
+                    client_kwargs["http_options"] = types.HttpOptions(base_url=base_url)
+                client = genai.Client(**client_kwargs)
 
-                generation_config = {
-                    "temperature": 0.5,
-                    "top_p": 1,
-                    "top_k": 1,
-                    "max_output_tokens": 8192,
-                }
-
-                safety_settings = [
-                    {
-                        "category": "HARM_CATEGORY_HARASSMENT",
-                        "threshold": "BLOCK_ONLY_HIGH",
-                    },
-                    {
-                        "category": "HARM_CATEGORY_HATE_SPEECH",
-                        "threshold": "BLOCK_ONLY_HIGH",
-                    },
-                    {
-                        "category": "HARM_CATEGORY_SEXUALLY_EXPLICIT",
-                        "threshold": "BLOCK_ONLY_HIGH",
-                    },
-                    {
-                        "category": "HARM_CATEGORY_DANGEROUS_CONTENT",
-                        "threshold": "BLOCK_ONLY_HIGH",
-                    },
-                ]
-
-                model = genai.GenerativeModel(
-                    model_name=model_name,
-                    generation_config=generation_config,
-                    safety_settings=safety_settings,
+                config_obj = types.GenerateContentConfig(
+                    temperature=0.5,
+                    top_p=1.0,
+                    top_k=1,
+                    max_output_tokens=8192,
+                    safety_settings=[
+                        types.SafetySetting(category="HARM_CATEGORY_HARASSMENT", threshold="BLOCK_ONLY_HIGH"),
+                        types.SafetySetting(category="HARM_CATEGORY_HATE_SPEECH", threshold="BLOCK_ONLY_HIGH"),
+                        types.SafetySetting(category="HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold="BLOCK_ONLY_HIGH"),
+                        types.SafetySetting(category="HARM_CATEGORY_DANGEROUS_CONTENT", threshold="BLOCK_ONLY_HIGH"),
+                    ],
                 )
 
                 try:
-                    response = model.generate_content(prompt)
-                    candidates = response.candidates
-                    generated_text = candidates[0].content.parts[0].text
-                except (AttributeError, IndexError) as e:
-                    logger.warning(
-                        f"gemini returned invalid response content: {str(e)}"
+                    response = client.models.generate_content(
+                        model=model_name, contents=prompt, config=config_obj
                     )
-                    raise ValueError(
-                        f"[{llm_provider}] returned invalid response content"
-                    )
+                    generated_text = response.text
+                    if not generated_text:
+                        raise ValueError("empty response text")
+                except Exception as e:
+                    logger.warning(f"gemini returned invalid response content: {str(e)}")
+                    raise ValueError(f"[{llm_provider}] returned invalid response content")
 
                 return _normalize_text_response(generated_text, llm_provider)
 
@@ -713,7 +694,7 @@ def generate_script(
         except Exception:
             _script_prompt_override = None  # fall through to default
 
-    if not _script_prompt_override:
+    if (not _script_prompt_override) or custom_system_prompt:
         prompt = build_script_prompt(
             video_subject=video_subject,
             language=language,

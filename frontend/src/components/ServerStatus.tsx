@@ -76,7 +76,16 @@ export function ServerStatus() {
               <div className="truncate">🖼 {st.image_model || "—"}</div>
               <div className="truncate">🎬 {st.veo_model || "—"}</div>
               <div>📡 source: {st.video_source || "—"}</div>
-              <div>🤖 Telegram: {st.telegram_enabled ? "вкл" : "выкл"}</div>
+              <div>
+                🤖 Telegram-бот:{" "}
+                <span className={st.telegram_running ? "text-success" : "text-text-muted"}>
+                  {st.telegram_running
+                    ? "работает"
+                    : st.telegram_enabled
+                      ? "вкл (не запущен)"
+                      : "выкл"}
+                </span>
+              </div>
             </div>
           </>
         )}

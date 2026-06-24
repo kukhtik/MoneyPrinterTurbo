@@ -35,6 +35,21 @@ def system_status(request: Request):
     def _has(k: str) -> bool:
         return bool(str(config.app.get(k, "")).strip())
 
+    def _proc_running(needle: str) -> bool:
+        try:
+            for pid in os.listdir("/proc"):
+                if not pid.isdigit():
+                    continue
+                try:
+                    cl = open("/proc/%s/cmdline" % pid, "rb").read().decode("utf-8", "ignore")
+                except Exception:
+                    continue
+                if needle in cl:
+                    return True
+        except Exception:
+            pass
+        return False
+
     tunnel = False
     try:
         sk = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -56,6 +71,7 @@ def system_status(request: Request):
         "veo_model": config.app.get("veo_model", ""),
         "video_source": config.app.get("video_source", ""),
         "telegram_enabled": telegram_enabled,
+        "telegram_running": _proc_running("run_telegram_bot"),
         "providers": {
             "gemini": _has("gemini_api_key"),
             "elevenlabs": _has("elevenlabs_api_key"),

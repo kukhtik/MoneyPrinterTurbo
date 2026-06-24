@@ -728,6 +728,7 @@ export interface SystemStatus {
   veo_model?: string;
   video_source?: string;
   telegram_enabled?: boolean;
+  telegram_running?: boolean;
   providers?: Record<string, boolean>;
 }
 

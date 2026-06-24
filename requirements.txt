@@ -22,3 +22,4 @@ httpx>=0.27.0
 
 # Optional unofficial g4f provider is intentionally not installed by default.
 # Use `uv sync --extra g4f` only when you explicitly accept that provider risk.
+google-genai>=1.0.0
