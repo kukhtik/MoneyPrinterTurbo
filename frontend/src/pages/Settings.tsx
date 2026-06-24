@@ -211,12 +211,12 @@ function LlmPanel() {
   const app = (cfg?.app as Record<string, unknown>) ?? {};
   const provider = draft.llm_provider || String(app["llm_provider"] ?? "openai");
 
-  const providerOptions = (providers ?? []).map((p: LlmProvider) => ({
+  const providerOptions = (Array.isArray(providers) ? providers : []).map((p: LlmProvider) => ({
     value: p.id,
     label: p.display_name,
   }));
 
-  const ollamaModelOptions = (ollamaModels ?? []).map((m: OllamaModelItem) => ({
+  const ollamaModelOptions = (Array.isArray(ollamaModels) ? ollamaModels : []).map((m: OllamaModelItem) => ({
     value: m.id,
     label: m.name,
   }));
@@ -499,7 +499,7 @@ function VoicePanel() {
   const azure = (cfg?.azure as Record<string, unknown>) ?? {};
   const appCfg = (cfg?.app as Record<string, unknown>) ?? {};
 
-  const voiceOptions = (voices ?? []).map((v: VoiceItem) => ({
+  const voiceOptions = (Array.isArray(voices) ? voices : []).map((v: VoiceItem) => ({
     value: v.name,
     label: `${v.display_name}${v.gender ? ` (${v.gender})` : ""} — ${v.tts_server}`,
   }));
@@ -760,7 +760,7 @@ function SubtitlesPanel() {
   if (isError) return <ErrorState message="Ошибка загрузки конфигурации" />;
 
   const set = (k: string, v: string) => setDraft((d) => ({ ...d, [k]: v }));
-  const fontOptions = (fonts ?? []).map((f: string) => ({ value: f, label: f }));
+  const fontOptions = (Array.isArray(fonts) ? fonts : []).map((f: string) => ({ value: f, label: f }));
 
   const handleSave = () => {
     const updates: Record<string, unknown> = {
@@ -1131,7 +1131,7 @@ function GenresPanel() {
         </Card>
       )}
 
-      {(genres ?? []).map((g: Genre) => (
+      {(Array.isArray(genres) ? genres : []).map((g: Genre) => (
         <Card key={g.id}>
           <CardHeader className="pb-2">
             <div className="flex items-start justify-between">
@@ -1360,12 +1360,12 @@ function AdvisorPanel() {
 
   const set = (k: string, v: string) => setDraft((d) => ({ ...d, [k]: v }));
 
-  const providerOptions = (providers ?? []).map((p: LlmProvider) => ({
+  const providerOptions = (Array.isArray(providers) ? providers : []).map((p: LlmProvider) => ({
     value: p.id,
     label: p.display_name,
   }));
 
-  const ollamaModelOptions = (ollamaModels ?? []).map((m: OllamaModelItem) => ({
+  const ollamaModelOptions = (Array.isArray(ollamaModels) ? ollamaModels : []).map((m: OllamaModelItem) => ({
     value: m.id,
     label: m.name,
   }));
