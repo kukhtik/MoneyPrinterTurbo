@@ -180,7 +180,9 @@ export interface TaskVideoRequest {
   paragraph_number?: number;
   video_script_prompt?: string;
   custom_system_prompt?: string;
-  // Genre passthrough (resolved server-side if supported)
+  // Made-up content: skip Wikipedia grounding, use the creative story prompt
+  fiction?: boolean;
+  // Genre passthrough (scopes per-genre prompt overrides + resolves style)
   genre_id?: string;
 }
 
@@ -274,6 +276,8 @@ export interface PromptEntry {
   variables?: string[];
   default_model?: string;
   overridden?: boolean;
+  genre_overridden?: boolean;
+  global_overridden?: boolean;
   model?: string;
 }
 
@@ -545,22 +549,29 @@ export const uploadsApi = {
 
 // Prompts
 export const promptsApi = {
-  // GET /api/v1/prompts
-  list: (): Promise<BackendEnvelope<Record<string, PromptEntry>>> =>
-    request("/prompts"),
+  // GET /api/v1/prompts[?genre_id=]
+  list: (genreId?: string): Promise<BackendEnvelope<Record<string, PromptEntry>>> =>
+    request(genreId ? `/prompts?genre_id=${encodeURIComponent(genreId)}` : "/prompts"),
 
-  // PUT /api/v1/prompts — body: {overrides: {[step]: {template?, model?}}}
-  put: (overrides: Record<string, PromptStepPatch>): Promise<BackendEnvelope<Record<string, PromptEntry>>> =>
-    request("/prompts", { method: "PUT", body: JSON.stringify({ overrides }) }),
+  // PUT /api/v1/prompts[?genre_id=] — body: {overrides: {[step]: {template?, model?}}}
+  put: (
+    overrides: Record<string, PromptStepPatch>,
+    genreId?: string,
+  ): Promise<BackendEnvelope<Record<string, PromptEntry>>> =>
+    request(genreId ? `/prompts?genre_id=${encodeURIComponent(genreId)}` : "/prompts", {
+      method: "PUT",
+      body: JSON.stringify({ overrides }),
+    }),
 
-  // POST /api/v1/prompts/preview — run one template through the LLM
+  // POST /api/v1/prompts/preview — run one template through the LLM (optionally per-genre)
   preview: (
     step: string,
     variables: Record<string, string>,
+    genreId?: string,
   ): Promise<BackendEnvelope<{ prompt: string; output: string }>> =>
     request("/prompts/preview", {
       method: "POST",
-      body: JSON.stringify({ step, variables }),
+      body: JSON.stringify({ step, variables, genre_id: genreId }),
     }),
 };
 

@@ -15,6 +15,7 @@ import {
   type Genre,
   type TaskVideoRequest,
 } from "@/lib/api";
+import { Switch } from "@/components/ui/switch";
 import { GenreBar } from "@/components/create/GenreBar";
 import { GenreCreateDialog } from "@/components/create/GenreCreateDialog";
 import { ScriptSection } from "@/components/create/ScriptSection";
@@ -49,6 +50,7 @@ export default function Create() {
   const [subtitleColor, setSubtitleColor] = React.useState("#ffffff");
 
   const [selectedGenre, setSelectedGenre] = React.useState<Genre | null>(null);
+  const [fiction, setFiction] = React.useState(false);
   const [genreDialogOpen, setGenreDialogOpen] = React.useState(false);
   const [activeTab, setActiveTab] = React.useState("live");
   const [taskId, setTaskId] = React.useState<string | null>(null);
@@ -132,6 +134,7 @@ export default function Create() {
     setSelectedGenre(genre);
     if (genre?.defaults) {
       const d = genre.defaults;
+      setFiction(Boolean(d["fiction"]));
       setParams((prev) => ({
         ...prev,
         language: (d["video_language"] as string | undefined) ?? prev.language,
@@ -188,6 +191,7 @@ export default function Create() {
         text_fore_color: subtitleColor,
         paragraph_number: params.paragraphNumber,
         style_prompt: selectedGenre?.style_prompt || undefined,
+        fiction,
         genre_id: selectedGenre?.id,
       };
       return tasksApi.create(req);
@@ -222,6 +226,15 @@ export default function Create() {
         onSelect={handleGenreSelect}
         onCreateClick={() => setGenreDialogOpen(true)}
       />
+
+      <div className="flex items-center gap-3 rounded-md border border-border bg-surface/50 px-3 py-2">
+        <Switch label="Выдумка" checked={fiction} onChange={setFiction} />
+        <span className="text-xs text-text-muted">
+          {fiction
+            ? "Креативный сюжет без Wikipedia — для вымышленных тем."
+            : "Документальный режим: сюжет на фактах из Wikipedia."}
+        </span>
+      </div>
 
       <GenreCreateDialog
         open={genreDialogOpen}

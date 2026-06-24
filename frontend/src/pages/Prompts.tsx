@@ -1,7 +1,9 @@
 import * as React from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { promptsApi, type PromptEntry } from "@/lib/api";
+import { promptsApi, type PromptEntry, type Genre } from "@/lib/api";
+import { GenreBar } from "@/components/create/GenreBar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -66,33 +68,41 @@ interface PreviewState {
 
 export default function Prompts() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
+
+  // Which template (genre) we're editing — null = global defaults.
+  const [genre, setGenre] = React.useState<Genre | null>(null);
+  const genreId = genre?.id;
+
   const { data, isLoading } = useQuery({
-    queryKey: ["prompts"],
-    queryFn: () => promptsApi.list(),
+    queryKey: ["prompts", genreId ?? "_global"],
+    queryFn: () => promptsApi.list(genreId),
   });
   const entries = data?.data ?? {};
 
-  // local edits keyed by step
+  // local state, reset whenever the active template changes
   const [edits, setEdits] = React.useState<Record<string, string>>({});
   const [vars, setVars] = React.useState<Record<string, Record<string, string>>>({});
   const [previews, setPreviews] = React.useState<Record<string, PreviewState>>({});
   const [filter, setFilter] = React.useState("");
 
+  const selectGenre = (g: Genre | null) => {
+    setGenre(g);
+    setEdits({});
+    setPreviews({});
+  };
+
   const saveMutation = useMutation({
     mutationFn: (overrides: Record<string, { template?: string }>) =>
-      promptsApi.put(overrides),
+      promptsApi.put(overrides, genreId),
     onSuccess: () => {
       setEdits({});
       qc.invalidateQueries({ queryKey: ["prompts"] });
     },
   });
 
-  const templateOf = (step: string, e: PromptEntry) =>
-    edits[step] ?? e.template ?? "";
-
-  const varValue = (step: string, v: string) =>
-    vars[step]?.[v] ?? SAMPLE[v] ?? "";
-
+  const templateOf = (step: string, e: PromptEntry) => edits[step] ?? e.template ?? "";
+  const varValue = (step: string, v: string) => vars[step]?.[v] ?? SAMPLE[v] ?? "";
   const setVar = (step: string, v: string, val: string) =>
     setVars((p) => ({ ...p, [step]: { ...(p[step] ?? {}), [v]: val } }));
 
@@ -102,12 +112,12 @@ export default function Prompts() {
     declared.forEach((v) => (filled[v] = varValue(step, v)));
     setPreviews((p) => ({ ...p, [step]: { loading: true } }));
     try {
-      // Save a pending edit first so preview uses the edited template.
+      // Persist a pending edit first so the preview uses the edited template.
       if (edits[step] !== undefined && edits[step] !== e.template) {
-        await promptsApi.put({ [step]: { template: edits[step] } });
+        await promptsApi.put({ [step]: { template: edits[step] } }, genreId);
         qc.invalidateQueries({ queryKey: ["prompts"] });
       }
-      const res = await promptsApi.preview(step, filled);
+      const res = await promptsApi.preview(step, filled, genreId);
       setPreviews((p) => ({
         ...p,
         [step]: {
@@ -124,9 +134,7 @@ export default function Prompts() {
     }
   };
 
-  const dirtyCount = Object.keys(edits).filter(
-    (s) => edits[s] !== entries[s]?.template,
-  ).length;
+  const dirtyCount = Object.keys(edits).filter((s) => edits[s] !== entries[s]?.template).length;
 
   const saveAll = () => {
     const overrides: Record<string, { template?: string }> = {};
@@ -143,30 +151,61 @@ export default function Prompts() {
       (STEP_DESC[s] ?? "").toLowerCase().includes(filter.toLowerCase()),
   );
 
+  const isOverridden = (e: PromptEntry) =>
+    genreId ? Boolean(e.genre_overridden) : Boolean(e.overridden);
+
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-4">
       {/* Sticky header */}
-      <div className="sticky top-0 z-10 -mx-1 flex items-center gap-3 bg-background/85 px-1 py-2 backdrop-blur">
-        <div className="flex-1">
-          <h1 className="text-xl font-bold text-text">Промпты</h1>
-          <p className="text-xs text-text-muted">
-            Все промпты пайплайна рядом. Меняй и сразу смотри, как работает — кнопкой «Прогнать».
-          </p>
+      <div className="sticky top-0 z-10 -mx-1 flex flex-col gap-2 bg-background/85 px-1 py-2 backdrop-blur">
+        <div className="flex items-center gap-3">
+          <div className="flex-1">
+            <h1 className="text-xl font-bold text-text">Промпты</h1>
+            <p className="text-xs text-text-muted">
+              {genreId ? (
+                <>Шаблон: <span className="text-accent">{genre?.name}</span> — переопределяет глобальные для этого жанра</>
+              ) : (
+                <>Глобальные промпты — общие для всех жанров. Выбери шаблон ниже, чтобы задать свои.</>
+              )}
+            </p>
+          </div>
+          <input
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="фильтр…"
+            className="h-9 w-28 rounded-md border border-border bg-surface px-3 text-sm text-text outline-none focus:border-accent"
+          />
+          <Button onClick={saveAll} disabled={!dirtyCount || saveMutation.isPending}>
+            {saveMutation.isPending ? "Сохранение…" : `Сохранить${dirtyCount ? ` (${dirtyCount})` : ""}`}
+          </Button>
         </div>
-        <input
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder="фильтр…"
-          className="h-9 w-32 rounded-md border border-border bg-surface px-3 text-sm text-text outline-none focus:border-accent"
-        />
-        <Button onClick={saveAll} disabled={!dirtyCount || saveMutation.isPending}>
-          {saveMutation.isPending ? "Сохранение…" : `Сохранить${dirtyCount ? ` (${dirtyCount})` : ""}`}
-        </Button>
+
+        {/* Template switcher — like Create's genre bar */}
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => selectGenre(null)}
+            className={`shrink-0 rounded-full border px-3 py-1 text-sm font-medium transition-colors ${
+              !genreId
+                ? "border-accent bg-accent/15 text-accent"
+                : "border-border text-text-muted hover:border-accent/50 hover:text-text"
+            }`}
+          >
+            Глобальные
+          </button>
+          <div className="min-w-0 flex-1">
+            <GenreBar
+              selectedId={genreId ?? null}
+              onSelect={selectGenre}
+              onCreateClick={() => navigate("/settings")}
+            />
+          </div>
+        </div>
       </div>
 
       {isLoading && <div className="py-10 text-center text-sm text-text-muted">Загрузка…</div>}
 
       <motion.div
+        key={genreId ?? "_global"}
         className="flex flex-col gap-4"
         initial="hidden"
         animate="show"
@@ -181,10 +220,7 @@ export default function Prompts() {
           return (
             <motion.div
               key={step}
-              variants={{
-                hidden: { opacity: 0, y: 12 },
-                show: { opacity: 1, y: 0 },
-              }}
+              variants={{ hidden: { opacity: 0, y: 12 }, show: { opacity: 1, y: 0 } }}
             >
               <Card className="overflow-hidden">
                 <CardContent className="flex flex-col gap-3 p-4">
@@ -193,7 +229,9 @@ export default function Prompts() {
                     <span className="text-xs text-text-muted">— {STEP_DESC[step] ?? e.name}</span>
                     <div className="ml-auto flex gap-1">
                       {isDirty && <Badge variant="warning">не сохранено</Badge>}
-                      {e.overridden && !isDirty && <Badge>изменён</Badge>}
+                      {isOverridden(e) && !isDirty && (
+                        <Badge>{genreId ? "свой для жанра" : "изменён"}</Badge>
+                      )}
                     </div>
                   </div>
 
@@ -226,11 +264,7 @@ export default function Prompts() {
                   )}
 
                   <div className="flex items-center gap-2">
-                    <Button
-                      onClick={() => runPreview(step, e)}
-                      disabled={pv?.loading}
-                      className="gap-2"
-                    >
+                    <Button onClick={() => runPreview(step, e)} disabled={pv?.loading} className="gap-2">
                       {pv?.loading ? (
                         <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-white/40 border-t-white" />
                       ) : (

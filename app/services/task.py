@@ -8,26 +8,50 @@ from app.config import config
 from app.models import const
 from app.models.schema import VideoConcatMode, VideoParams
 from app.services import llm, material, music_gen, story, subtitle, video, voice, upload_post
+from app.services import research
+from app.services import prompts as prompts_svc
 from app.services import state as sm
 from app.utils import utils
 
 
 def generate_script(task_id, params):
     logger.info("\n\n## generating video script")
+    # Scope per-genre prompt overrides for the whole task (no-op if no genre).
+    prompts_svc.set_active_genre(getattr(params, "genre_id", None))
     video_script = params.video_script.strip()
     if not video_script:
-        # story-режим использует свой системный промпт (хук → история → мораль),
-        # если пользователь не задал собственный.
-        custom_system_prompt = params.custom_system_prompt
-        if params.video_source == "story" and not custom_system_prompt.strip():
-            custom_system_prompt = llm.DEFAULT_STORY_SYSTEM_PROMPT
-        video_script = llm.generate_script(
-            video_subject=params.video_subject,
-            language=params.video_language,
-            paragraph_number=params.paragraph_number,
-            video_script_prompt=params.video_script_prompt,
-            custom_system_prompt=custom_system_prompt,
-        )
+        fiction = bool(getattr(params, "fiction", False))
+        # Factual story: ground the narration in a Wikipedia source (documentary
+        # prompt). Skipped when fiction=True, and falls back to the creative path
+        # if no article is found or research fails.
+        if params.video_source == "story" and not fiction:
+            try:
+                fact = research.research_topic(params.video_subject)
+            except Exception as e:
+                logger.warning(f"research failed, using creative script: {e}")
+                fact = None
+            if fact and fact.get("extract"):
+                logger.info(f"[documentary] grounding in: {fact.get('url')}")
+                video_script = llm.generate_documentary_script(
+                    fact.get("title") or params.video_subject,
+                    fact.get("extract", ""),
+                    params.video_language or "English",
+                )
+        if not video_script:
+            # Fiction, non-story source, or no article → creative script. The
+            # story system prompt is editable via the "long_form" prompt template.
+            custom_system_prompt = params.custom_system_prompt
+            if params.video_source == "story" and not custom_system_prompt.strip():
+                custom_system_prompt = (
+                    prompts_svc.get_prompt("long_form") or llm.DEFAULT_STORY_SYSTEM_PROMPT
+                )
+            video_script = llm.generate_script(
+                video_subject=params.video_subject,
+                language=params.video_language,
+                paragraph_number=params.paragraph_number,
+                video_script_prompt=params.video_script_prompt,
+                custom_system_prompt=custom_system_prompt,
+            )
     else:
         logger.debug(f"video script: \n{video_script}")
 

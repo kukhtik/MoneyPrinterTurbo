@@ -12,6 +12,7 @@ Use ONLY the single-brace ``{placeholder}`` names listed in each entry's
 raises at format-time and the pipeline silently falls back to its hardcoded text.
 """
 
+import contextvars
 import json
 import os
 from typing import Any, Dict, Optional
@@ -19,6 +20,28 @@ from typing import Any, Dict, Optional
 from loguru import logger
 
 from app.config import config as _cfg
+
+# Active genre/template for the current generation or preview. Set by the task
+# layer (and the preview endpoint) so get_prompt() can resolve per-genre overrides
+# without threading genre_id through every pipeline function signature.
+_active_genre: contextvars.ContextVar = contextvars.ContextVar("active_genre", default=None)
+
+
+def set_active_genre(genre_id) -> None:
+    _active_genre.set(genre_id or None)
+
+
+def _genre_overrides(genre_id) -> Dict[str, Any]:
+    """Return the {step: {template, model}} overrides stored on a genre, or {}."""
+    if not genre_id:
+        return {}
+    try:
+        from app.services import genres as _genres
+        g = _genres.get_genre(genre_id)
+        p = (g or {}).get("prompts")
+        return dict(p) if isinstance(p, dict) else {}
+    except Exception:
+        return {}
 
 # ---------------------------------------------------------------------------
 # Config-dir resolution  (same dir as config.toml)
@@ -388,9 +411,15 @@ def save_prompts(data: Dict[str, Any]) -> None:
 def get_prompt(step: str) -> Optional[str]:
     """Return the active template for *step*.
 
-    Precedence: user override in prompts.json → built-in PROMPT_DEFAULTS template.
-    Returns None only for an unknown step, so callers keep their try/except fallback.
+    Precedence: active-genre override -> global prompts.json override ->
+    built-in PROMPT_DEFAULTS template. Returns None only for an unknown step.
     """
+    gid = _active_genre.get()
+    if gid:
+        gov = _genre_overrides(gid).get(step, {})
+        gt = gov.get("template") if isinstance(gov, dict) else None
+        if gt:
+            return gt
     overrides = load_prompts()
     step_data = overrides.get(step, {})
     template = step_data.get("template") if isinstance(step_data, dict) else None
@@ -401,24 +430,35 @@ def get_prompt(step: str) -> Optional[str]:
 
 
 def get_step_model(step: str) -> str:
-    """Return the model override for *step*, or '' if not set."""
+    """Return the model override for *step*, or '' if not set (genre over global)."""
+    gid = _active_genre.get()
+    if gid:
+        gm = _genre_overrides(gid).get(step, {})
+        if isinstance(gm, dict) and gm.get("model"):
+            return gm["model"]
     overrides = load_prompts()
     step_data = overrides.get(step, {})
     model = step_data.get("model") if isinstance(step_data, dict) else None
     return model if model else ""
 
 
-def all_prompts() -> Dict[str, Any]:
-    """Return the merged GET-shape: defaults overridden by user settings."""
+def all_prompts(genre_id=None) -> Dict[str, Any]:
+    """Merged GET-shape. Without genre_id: defaults + global overrides.
+    With genre_id: defaults + global + that genre's overrides (genre wins)."""
     overrides = load_prompts()
+    gov = _genre_overrides(genre_id) if genre_id else {}
     result: Dict[str, Any] = {}
     for step, defaults in PROMPT_DEFAULTS.items():
-        override = overrides.get(step, {}) if isinstance(overrides.get(step), dict) else {}
+        o = overrides.get(step, {}) if isinstance(overrides.get(step), dict) else {}
+        g = gov.get(step, {}) if isinstance(gov.get(step), dict) else {}
         result[step] = {
             "name": defaults["name"],
-            "template": override.get("template") or defaults["template"],
+            "template": g.get("template") or o.get("template") or defaults["template"],
             "variables": defaults["variables"],
-            "default_model": override.get("model") or defaults["default_model"],
-            "overridden": bool(override.get("template") or override.get("model")),
+            "default_model": g.get("model") or o.get("model") or defaults["default_model"],
+            "overridden": bool(g.get("template") or g.get("model")) if genre_id
+                          else bool(o.get("template") or o.get("model")),
+            "genre_overridden": bool(g.get("template") or g.get("model")),
+            "global_overridden": bool(o.get("template") or o.get("model")),
         }
     return result

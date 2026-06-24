@@ -94,6 +94,10 @@ class VideoParams(BaseModel):
     # ai — сгенерировать фоновую музыку, random — из resource/songs, none — без музыки
     music_mode: Optional[str] = "ai"
     music_prompt: Optional[str] = ""
+    # made-up content: skip Wikipedia grounding, use the creative story prompt
+    fiction: bool = False
+    # active genre/template: scopes per-genre prompt overrides during generation
+    genre_id: Optional[str] = None
     
     custom_audio_file: Optional[str] = None  # Custom audio file path, will ignore video_script and disable subtitle
     video_language: Optional[str] = ""  # auto detect

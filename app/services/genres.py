@@ -256,6 +256,7 @@ def create_genre(data: Dict[str, Any]) -> Dict[str, Any]:
         "aspect": data.get("aspect", "portrait"),
         "style_prompt": str(data.get("style_prompt", "")).strip(),
         "defaults": dict(data.get("defaults") or {}),
+        "prompts": dict(data.get("prompts") or {}),
     }
     user = _load_user_genres()
     user[genre_id] = entry
@@ -271,7 +272,7 @@ def update_genre(genre_id: str, data: Dict[str, Any]) -> Dict[str, Any]:
     # Merge: existing fields as base, data as update; id is immutable
     updated = dict(existing)
     updated.pop("builtin", None)
-    for field in ("name", "aspect", "style_prompt", "defaults"):
+    for field in ("name", "aspect", "style_prompt", "defaults", "prompts"):
         if field in data:
             updated[field] = data[field]
     updated["id"] = genre_id  # immutable
