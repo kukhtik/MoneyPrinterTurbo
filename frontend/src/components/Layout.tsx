@@ -1,6 +1,7 @@
 import * as React from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import { ServerStatus } from "@/components/ServerStatus";
 import {
   IconBolt,
   IconPlus,
@@ -155,6 +156,8 @@ export function Layout() {
                 {isDark ? <IconSun size={16} /> : <IconMoon size={16} />}
               </Button>
             </Tooltip>
+
+            <ServerStatus />
 
             {/* API key indicator */}
             <Tooltip content="API Key" side="bottom">

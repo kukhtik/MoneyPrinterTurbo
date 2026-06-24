@@ -721,8 +721,22 @@ export function buildDownloadUrl(taskFilePath: string): string {
 }
 
 // System
+export interface SystemStatus {
+  api: boolean;
+  tunnel: boolean;
+  image_model?: string;
+  veo_model?: string;
+  video_source?: string;
+  telegram_enabled?: boolean;
+  providers?: Record<string, boolean>;
+}
+
 export const systemApi = {
   // POST /api/v1/shutdown — auth-protected; server exits shortly after 200
   shutdown: (): Promise<BackendEnvelope<{ ok: boolean }>> =>
     request("/shutdown", { method: "POST" }),
+
+  // GET /api/v1/system/status — health snapshot for the WebUI status indicator
+  status: (): Promise<BackendEnvelope<SystemStatus>> =>
+    request("/system/status"),
 };
