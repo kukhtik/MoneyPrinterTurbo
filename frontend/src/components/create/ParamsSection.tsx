@@ -255,7 +255,7 @@ export function ParamsSection({ params, onChange }: ParamsSectionProps) {
         <Switch
           label={t("create.subtitles")}
           checked={params.subtitleEnabled}
-          onChange={(e) => set("subtitleEnabled", e.target.checked)}
+          onChange={(checked) => set("subtitleEnabled", checked)}
         />
       </CardContent>
     </Card>

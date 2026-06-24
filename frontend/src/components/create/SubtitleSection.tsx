@@ -60,7 +60,7 @@ export function SubtitleSection({
         <Switch
           label={t("create.subtitles")}
           checked={enabled}
-          onChange={(e) => onEnabledChange(e.target.checked)}
+          onChange={onEnabledChange}
         />
 
         {enabled && (

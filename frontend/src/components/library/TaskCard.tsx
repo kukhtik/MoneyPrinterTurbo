@@ -20,7 +20,6 @@ import {
   buildDownloadUrl,
   type BackendTask,
 } from "@/lib/api";
-import { cn } from "@/lib/utils";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -182,7 +181,7 @@ export function TaskCard({ task, onDelete }: TaskCardProps) {
   const state = (task.state as string | undefined) ?? "pending";
   const progress = (task.progress as number | undefined) ?? 0;
   const taskId = (task.task_id as string | undefined) ?? "";
-  const createdAt = (task as Record<string, unknown>).created_at;
+  const createdAt = (task as Record<string, unknown>).created_at as string | undefined;
 
   const videos = getVideos(task);
   const firstVideoPath = videos.length > 0 ? videos[0] : null;

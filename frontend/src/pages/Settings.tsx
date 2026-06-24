@@ -10,7 +10,6 @@ import {
   voicesApi,
   fontsApi,
   llmApi,
-  type AppConfig,
   type PromptEntry,
   type PromptStepPatch,
   type Genre,

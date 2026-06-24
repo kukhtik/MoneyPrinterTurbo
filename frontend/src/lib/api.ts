@@ -80,11 +80,6 @@ async function request<T>(
 }
 
 // ── Backend envelope unwrapper ────────────────────────────────────────────────
-// All backend responses are wrapped: {status, message, data: <payload>}
-// This helper unwraps .data so callers get the payload directly.
-function unwrap<T>(res: BackendEnvelope<T>): T {
-  return res.data;
-}
 
 interface BackendEnvelope<T> {
   status: number;
