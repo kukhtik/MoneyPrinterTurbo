@@ -1,6 +1,7 @@
 {
   "nav": {
     "create": "Create",
+    "prompts": "Prompts",
     "library": "Library",
     "settings": "Settings"
   },

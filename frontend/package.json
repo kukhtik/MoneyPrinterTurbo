@@ -10,10 +10,11 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@tanstack/react-query": "5.45.1",
     "@tabler/icons-react": "3.5.0",
+    "@tanstack/react-query": "5.45.1",
     "class-variance-authority": "0.7.0",
     "clsx": "2.1.1",
+    "framer-motion": "^12.41.0",
     "i18next": "23.11.5",
     "i18next-http-backend": "2.5.2",
     "react": "18.3.1",

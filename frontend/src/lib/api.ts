@@ -274,7 +274,11 @@ export interface UploadResult {
 
 // GET + PUT /api/v1/prompts
 export interface PromptEntry {
+  name?: string;
   template: string;
+  variables?: string[];
+  default_model?: string;
+  overridden?: boolean;
   model?: string;
 }
 
@@ -553,6 +557,16 @@ export const promptsApi = {
   // PUT /api/v1/prompts — body: {overrides: {[step]: {template?, model?}}}
   put: (overrides: Record<string, PromptStepPatch>): Promise<BackendEnvelope<Record<string, PromptEntry>>> =>
     request("/prompts", { method: "PUT", body: JSON.stringify({ overrides }) }),
+
+  // POST /api/v1/prompts/preview — run one template through the LLM
+  preview: (
+    step: string,
+    variables: Record<string, string>,
+  ): Promise<BackendEnvelope<{ prompt: string; output: string }>> =>
+    request("/prompts/preview", {
+      method: "POST",
+      body: JSON.stringify({ step, variables }),
+    }),
 };
 
 // Advisor

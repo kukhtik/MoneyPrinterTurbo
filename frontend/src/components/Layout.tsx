@@ -5,6 +5,7 @@ import {
   IconBolt,
   IconPlus,
   IconLibrary,
+  IconSparkles,
   IconSettings,
   IconKey,
   IconSun,
@@ -69,6 +70,7 @@ export function Layout() {
 
   const navItems = [
     { to: "/", label: t("nav.create"), icon: IconPlus, end: true },
+    { to: "/prompts", label: t("nav.prompts"), icon: IconSparkles, end: false },
     { to: "/library", label: t("nav.library"), icon: IconLibrary, end: false },
     { to: "/settings", label: t("nav.settings"), icon: IconSettings, end: false },
   ];

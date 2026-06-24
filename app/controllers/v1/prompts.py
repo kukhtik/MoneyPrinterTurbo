@@ -5,6 +5,7 @@ PUT  /api/v1/prompts  -> validate + save overrides, return all_prompts()
 """
 
 from fastapi import Depends, HTTPException
+from pydantic import BaseModel
 
 from app.controllers import base
 from app.controllers.v1.base import new_router
@@ -52,3 +53,30 @@ async def update_prompts(body: PromptsUpdateRequest):
 
     ps.save_prompts(existing)
     return PromptsUpdateResponse(data=ps.all_prompts())
+
+
+class PromptPreviewRequest(BaseModel):
+    step: str
+    variables: dict = {}
+
+
+@router.post("/prompts/preview", summary="Run one prompt template through the LLM and return the output")
+async def preview_prompt(body: PromptPreviewRequest):
+    """Render the ACTIVE template for *step* with the supplied variables and run
+    it once through the configured LLM. Lets the UI show exactly how a prompt
+    behaves right now. Requires LLM egress (tunnel) to be up."""
+    if body.step not in ps.VALID_STEPS:
+        raise HTTPException(status_code=422, detail=f"Unknown step: {body.step}")
+    template = ps.get_prompt(body.step) or ""
+    declared = ps.PROMPT_DEFAULTS.get(body.step, {}).get("variables", [])
+    filled = {k: str(body.variables.get(k, "")) for k in declared}
+    try:
+        prompt = template.format(**filled)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"template format error: {exc}")
+    try:
+        from app.services.llm import _generate_response
+        output = _generate_response(prompt, _override_model=ps.get_step_model(body.step))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"LLM error: {exc}")
+    return {"code": 200, "message": "success", "data": {"prompt": prompt, "output": output}}

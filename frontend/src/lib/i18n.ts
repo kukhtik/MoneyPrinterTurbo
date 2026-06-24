@@ -18,7 +18,9 @@ i18n
       escapeValue: false, // React already escapes
     },
     react: {
-      useSuspense: true,
+      // false: never throw a promise during render (fast nav while a locale
+      // loads no longer blanks the app via the top-level Suspense fallback).
+      useSuspense: false,
     },
   });
 

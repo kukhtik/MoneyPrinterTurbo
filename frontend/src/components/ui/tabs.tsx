@@ -96,12 +96,15 @@ interface TabsContentProps extends React.HTMLAttributes<HTMLDivElement> {
 const TabsContent = React.forwardRef<HTMLDivElement, TabsContentProps>(
   ({ value, className, ...props }, ref) => {
     const { active } = useTabsContext();
-    if (active !== value) return null;
+    const isActive = active === value;
+    // Keep-alive: stay mounted but hidden when inactive so switching tabs never
+    // unmounts/remounts the panel (no state loss, no layout flash on fast switch).
     return (
       <div
         ref={ref}
         role="tabpanel"
-        className={cn("pt-4", className)}
+        hidden={!isActive}
+        className={cn("pt-4", !isActive && "hidden", className)}
         {...props}
       />
     );
