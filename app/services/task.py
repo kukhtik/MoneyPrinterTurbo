@@ -467,6 +467,44 @@ def start(task_id, params: VideoParams, stop_at: str = "video"):
     )
     _log(task_id, f"Video(s) generated: {len(final_video_paths)} file(s)")
 
+    # 6b. Write a YouTube metadata sidecar next to each final video so manual
+    #     upload is copy-paste: title / description / tags + a Studio checklist.
+    try:
+        _meta = llm.generate_social_metadata(
+            video_subject=params.video_subject,
+            video_script=video_script or "",
+            language=params.video_language or "English",
+            platform="youtube_shorts",
+        )
+        _title = (_meta.get("title") or params.video_subject or "")[:100]
+        _caption = _meta.get("caption") or ""
+        _tags_list = _meta.get("hashtags") or []
+        _tags = ", ".join(h.lstrip("#") for h in _tags_list)
+        _desc = _caption.strip()
+        _hash_line = " ".join(_tags_list)
+        if "#Shorts" not in _hash_line and "#shorts" not in _hash_line:
+            _hash_line = (_hash_line + " #Shorts").strip()
+        if _hash_line:
+            _desc = (_desc + "\n\n" + _hash_line).strip()
+        _sidecar = (
+            "=== YouTube: \u0432\u0441\u0442\u0430\u0432\u044c \u0432 Studio \u043f\u0440\u0438 \u0440\u0443\u0447\u043d\u043e\u0439 \u0437\u0430\u0433\u0440\u0443\u0437\u043a\u0435 ===\n\n"
+            f"TITLE ({len(_title)}/100):\n{_title}\n\n"
+            f"DESCRIPTION:\n{_desc}\n\n"
+            f"TAGS (\u0447\u0435\u0440\u0435\u0437 \u0437\u0430\u043f\u044f\u0442\u0443\u044e):\n{_tags}\n\n"
+            "--- Studio ---\n"
+            "\u041a\u0430\u0442\u0435\u0433\u043e\u0440\u0438\u044f: People & Blogs / Education\n"
+            "\u0410\u0443\u0434\u0438\u0442\u043e\u0440\u0438\u044f: No, it's not made for kids\n"
+            "\u0412\u0438\u0434\u0438\u043c\u043e\u0441\u0442\u044c: Public / Unlisted / Schedule\n"
+            "\u0412\u0435\u0440\u0442\u0438\u043a\u0430\u043b\u044c\u043d\u043e\u0435 <60\u0441 -> Short \u0430\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0447\u0435\u0441\u043a\u0438\n"
+        )
+        for _vp in final_video_paths:
+            _scp = path.splitext(_vp)[0] + ".youtube.txt"
+            with open(_scp, "w", encoding="utf-8") as _fh:
+                _fh.write(_sidecar)
+        _log(task_id, "YouTube metadata sidecar written (.youtube.txt)")
+    except Exception as _e:
+        logger.warning(f"metadata sidecar failed: {_e}")
+
     # 7. Cross-post to TikTok/Instagram (if enabled)
     cross_post_results = []
     if upload_post.upload_post_service.is_configured() and upload_post.upload_post_service.auto_upload:
