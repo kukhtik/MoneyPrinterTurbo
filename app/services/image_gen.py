@@ -327,8 +327,38 @@ def _generate_nano_banana(prompt: str, output_path: str, width: int, height: int
 # Public API
 # =============================================================================
 
+def _generate_flux(prompt: str, output_path: str, width: int, height: int) -> str:
+    """FLUX 1.1 Pro via fal.ai — Midjourney-tier aesthetics over an official API."""
+    api_key = config.app.get("fal_api_key", "")
+    if not api_key:
+        raise ValueError("fal_api_key not configured")
+    model = config.app.get("fal_image_model", "fal-ai/flux-pro/v1.1")
+    image_size = "portrait_16_9" if height >= width else "landscape_16_9"
+    logger.info(f"[flux] generating image: {prompt[:80]}...")
+    r = requests.post(
+        f"https://fal.run/{model}",
+        headers={"Authorization": f"Key {api_key}", "Content-Type": "application/json"},
+        json={
+            "prompt": prompt[:5000],
+            "image_size": image_size,
+            "num_images": 1,
+            "output_format": "png",
+        },
+        timeout=REQUEST_TIMEOUT,
+        proxies=config.proxy,
+        verify=_get_tls_verify(),
+    )
+    r.raise_for_status()
+    data = r.json()
+    imgs = data.get("images") or []
+    if not imgs or not imgs[0].get("url"):
+        raise ValueError(f"flux returned no image: {str(data)[:200]}")
+    return _download_to(imgs[0]["url"], output_path)
+
+
 _PROVIDERS = {
     "nano_banana": _generate_nano_banana,
+    "flux": _generate_flux,
     "pollinations": _generate_pollinations,
     "openai": _generate_openai,
     "minimax": _generate_minimax,
