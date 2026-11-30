@@ -1,11 +1,16 @@
 import ast
 import collections
 import json
+import os
+import threading
 from abc import ABC, abstractmethod
 from typing import Any, Dict, Optional
 
+from loguru import logger
+
 from app.config import config
 from app.models import const
+from app.utils import utils
 
 # Maximum number of log lines stored per task (ring-buffer cap).
 _LOG_LINES_CAP = 200
@@ -149,6 +154,84 @@ class MemoryState(BaseState):
     def delete_batch(self, batch_id: str) -> None:
         if batch_id in self._batches:
             del self._batches[batch_id]
+
+
+# File-backed state for single-node deployments. Keeps the in-memory
+# implementation (fast reads) and snapshots task metadata to disk after every
+# mutation so completed videos stay in the Library after a restart.
+class FileState(MemoryState):
+    def __init__(self, path: Optional[str] = None):
+        super().__init__()
+        self._path = path or os.path.join(
+            utils.storage_dir("state", create=True), "tasks.json"
+        )
+        self._lock = threading.RLock()
+        self._load()
+
+    def _load(self) -> None:
+        if not os.path.exists(self._path):
+            return
+        try:
+            with open(self._path, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+        except (OSError, ValueError) as exc:
+            logger.warning(f"ignoring unreadable state file {self._path}: {exc}")
+            return
+
+        tasks = raw.get("tasks") if isinstance(raw, dict) else None
+        if isinstance(tasks, dict):
+            for task_id, task in tasks.items():
+                if isinstance(task, dict):
+                    self._tasks[str(task_id)] = task
+
+        batches = raw.get("batches") if isinstance(raw, dict) else None
+        if isinstance(batches, dict):
+            for batch_id, batch in batches.items():
+                if isinstance(batch, dict):
+                    self._batches[str(batch_id)] = batch
+
+    def _save(self) -> None:
+        with self._lock:
+            payload = {"tasks": self._tasks, "batches": self._batches}
+            tmp_path = f"{self._path}.tmp"
+            try:
+                os.makedirs(os.path.dirname(self._path), exist_ok=True)
+                with open(tmp_path, "w", encoding="utf-8") as f:
+                    json.dump(payload, f, ensure_ascii=False, default=str)
+                os.replace(tmp_path, self._path)
+            except OSError as exc:
+                logger.warning(f"could not persist task state to {self._path}: {exc}")
+
+    def update_task(
+        self,
+        task_id: str,
+        state: int = const.TASK_STATE_PROCESSING,
+        progress: int = 0,
+        **kwargs,
+    ):
+        with self._lock:
+            super().update_task(task_id, state=state, progress=progress, **kwargs)
+            self._save()
+
+    def delete_task(self, task_id: str):
+        with self._lock:
+            super().delete_task(task_id)
+            self._save()
+
+    def set_batch(self, batch_id: str, data: Dict[str, Any]) -> None:
+        with self._lock:
+            super().set_batch(batch_id, data)
+            self._save()
+
+    def update_batch(self, batch_id: str, **kwargs) -> None:
+        with self._lock:
+            super().update_batch(batch_id, **kwargs)
+            self._save()
+
+    def delete_batch(self, batch_id: str) -> None:
+        with self._lock:
+            super().delete_batch(batch_id)
+            self._save()
 
 
 # Redis state management
@@ -320,5 +403,5 @@ state = (
         host=_redis_host, port=_redis_port, db=_redis_db, password=_redis_password
     )
     if _enable_redis
-    else MemoryState()
+    else FileState()
 )
