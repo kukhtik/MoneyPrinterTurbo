@@ -1,3 +1,4 @@
+import secrets
 from uuid import uuid4
 
 from fastapi import Request
@@ -26,8 +27,10 @@ def verify_token(request: Request):
             status_code=500,
             message="api_key is not configured",
         )
-    token = get_api_key(request)
-    if token != expected:
+    token = get_api_key(request) or ""
+    if not secrets.compare_digest(
+        token.encode("utf-8"), str(expected).encode("utf-8")
+    ):
         request_id = get_task_id(request)
         request_url = request.url
         user_agent = request.headers.get("user-agent")
