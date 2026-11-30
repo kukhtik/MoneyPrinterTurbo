@@ -38,7 +38,9 @@ export default function App() {
   // Subscribe to 401 signals from the API client
   React.useEffect(() => {
     const unsub = onUnauthorized(() => {
-      setGateError(true);
+      // A missing key is not an error: the gate is already open. Only show
+      // the red banner after a previously stored key was rejected.
+      setGateError(Boolean(getApiKey()));
       setShowGate(true);
     });
     return unsub;
@@ -47,6 +49,8 @@ export default function App() {
   function handleKeySuccess() {
     setShowGate(false);
     setGateError(false);
+    // Reload so every already-mounted query retries with the new key.
+    window.location.reload();
   }
 
   return (
