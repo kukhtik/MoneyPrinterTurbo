@@ -34,8 +34,8 @@
 - Node.js **20+** и npm — только для сборки веб-интерфейса
 
 ```bash
-git clone https://github.com/kukhtik/storybeam.git
-cd storybeam
+git clone https://github.com/kukhtik/MoneyPrinterTurbo.git
+cd MoneyPrinterTurbo
 
 python3.11 -m venv .venv
 .venv/bin/pip install -e .

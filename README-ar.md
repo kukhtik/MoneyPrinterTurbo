@@ -9,8 +9,8 @@
 ## التشغيل السريع
 
 ```bash
-git clone https://github.com/kukhtik/storybeam.git
-cd storybeam
+git clone https://github.com/kukhtik/MoneyPrinterTurbo.git
+cd MoneyPrinterTurbo
 python3.11 -m venv .venv
 .venv/bin/pip install -e .
 cp config.example.toml config.toml
