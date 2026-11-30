@@ -96,7 +96,7 @@ class TestScriptPromptOptions(unittest.TestCase):
             )
 
         self.assertEqual(result, "第一段。\n\n第二段。")
-        self.assertIn("- number of paragraphs: 2", captured["prompt"])
+        self.assertIn("exactly 2 paragraph(s)", captured["prompt"])
         self.assertIn("开头更有悬念", captured["prompt"])
 
     def test_video_script_request_rejects_invalid_advanced_options(self):
