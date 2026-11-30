@@ -20,6 +20,7 @@ import {
   buildDownloadUrl,
   type BackendTask,
 } from "@/lib/api";
+import { useSignedMediaUrl } from "@/lib/useSignedMedia";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -103,7 +104,9 @@ function getRelativeDate(createdAt: unknown): string {
   return `${diffD} д. назад`;
 }
 
-function getTaskTitle(task: BackendTask): string {
+function getSubject(task: BackendTask): string {
+  const direct = task.video_subject;
+  if (typeof direct === "string" && direct.trim()) return direct.trim();
   const params = task.params as Record<string, unknown> | undefined;
   const subject = params?.["video_subject"];
   if (typeof subject === "string" && subject.trim()) return subject.trim();
@@ -178,7 +181,10 @@ function VideoModal({ src, onClose }: VideoModalProps) {
 export function TaskCard({ task, onDelete }: TaskCardProps) {
   const { t } = useTranslation();
 
-  const state = (task.state as string | undefined) ?? "pending";
+  // Backend returns state as a number (1, 4, -1); helpers compare strings.
+  const state = task.state === undefined || task.state === null
+    ? "pending"
+    : String(task.state);
   const progress = (task.progress as number | undefined) ?? 0;
   const taskId = (task.task_id as string | undefined) ?? "";
   const createdAt = (task as Record<string, unknown>).created_at as string | undefined;
@@ -187,6 +193,8 @@ export function TaskCard({ task, onDelete }: TaskCardProps) {
   const firstVideoPath = videos.length > 0 ? videos[0] : null;
   const streamUrl = firstVideoPath ? buildStreamUrl(firstVideoPath) : null;
   const downloadUrl = firstVideoPath ? buildDownloadUrl(firstVideoPath) : null;
+  const signedStreamUrl = useSignedMediaUrl(streamUrl);
+  const signedDownloadUrl = useSignedMediaUrl(downloadUrl);
 
   const badgeVariant = getBadgeVariant(state);
   const statusLabel = getStatusLabel(state, t);
@@ -267,17 +275,17 @@ export function TaskCard({ task, onDelete }: TaskCardProps) {
 
   return (
     <>
-      {showModal && streamUrl && (
-        <VideoModal src={streamUrl} onClose={() => setShowModal(false)} />
+      {showModal && signedStreamUrl && (
+        <VideoModal src={signedStreamUrl} onClose={() => setShowModal(false)} />
       )}
 
       <Card className="border border-border bg-surface">
         <CardContent className="flex items-start gap-4 p-4">
           {/* Thumbnail */}
           <div className="shrink-0 w-36 h-24 rounded-md overflow-hidden bg-border flex items-center justify-center text-text-muted">
-            {streamUrl ? (
+            {signedStreamUrl ? (
               <video
-                src={streamUrl}
+                src={signedStreamUrl}
                 muted
                 className="w-full h-full object-cover"
                 preload="metadata"
@@ -292,7 +300,7 @@ export function TaskCard({ task, onDelete }: TaskCardProps) {
             {/* Title + status */}
             <div className="flex items-center gap-2 flex-wrap">
               <span className="truncate text-sm font-semibold text-text flex-1 min-w-0">
-                {getTaskTitle(task)}
+                {getSubject(task)}
               </span>
               <Badge variant={badgeVariant} className="shrink-0 flex items-center gap-1">
                 {isActive && <IconLoader2 size={10} className="animate-spin" />}
@@ -384,12 +392,12 @@ export function TaskCard({ task, onDelete }: TaskCardProps) {
             )}
 
             {/* Download */}
-            {isCompleted && downloadUrl && (
+            {isCompleted && signedDownloadUrl && (
               <Button
                 variant="outline"
                 size="icon-sm"
                 aria-label={t("common.download")}
-                onClick={() => window.open(downloadUrl, "_blank")}
+                onClick={() => window.open(signedDownloadUrl, "_blank")}
               >
                 <IconDownload size={14} />
               </Button>

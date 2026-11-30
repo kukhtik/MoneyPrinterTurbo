@@ -584,6 +584,7 @@ def _run_pipeline(task_id, params: VideoParams, stop_at: str = "video"):
                 _log(task_id, f"Cross-post failed: {result.get('error', 'unknown error')}")
 
     kwargs = {
+        "video_subject": params.video_subject,
         "videos": final_video_paths,
         "combined_videos": combined_video_paths,
         "script": video_script,

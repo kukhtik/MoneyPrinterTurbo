@@ -166,9 +166,26 @@ def create_task(
 @router.get("/tasks", response_model=TaskQueryResponse, summary="Get all tasks")
 def get_all_tasks(request: Request, page: int = Query(1, ge=1), page_size: int = Query(10, ge=1)):
     tasks, total = sm.state.get_all_tasks(page, page_size)
+    request_id = base.get_task_id(request)
+    endpoint = config.app.get("endpoint", "").rstrip("/")
+    task_dir = utils.task_dir()
+
+    # Keep the list response identical to GET /tasks/{id}: expose /tasks/...
+    # URLs, not server filesystem paths. The UI feeds these into
+    # /api/v1/stream and /api/v1/download.
+    normalized_tasks = []
+    for task in tasks:
+        item = dict(task)
+        for key in ("videos", "combined_videos"):
+            if key in item:
+                item[key] = [
+                    _task_file_to_uri(v, endpoint, task_dir, request_id)
+                    for v in item[key]
+                ]
+        normalized_tasks.append(item)
 
     response = {
-        "tasks": tasks,
+        "tasks": normalized_tasks,
         "total": total,
         "page": page,
         "page_size": page_size,
@@ -394,10 +411,54 @@ def _parse_byte_range(range_header, file_size, request_id):
     return start, end
 
 
+@router.post("/media-token", summary="Create a short-lived signed media URL")
+async def create_media_token(request: Request):
+    """Sign a media path so <video>/<a> tags can fetch it without headers."""
+    request_id = base.get_task_id(request)
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        raise HttpException(
+            task_id=request_id,
+            status_code=400,
+            message=f"{request_id}: invalid JSON body",
+        ) from exc
+
+    path = payload.get("path") if isinstance(payload, dict) else None
+    allowed_prefixes = ("/api/v1/stream/", "/api/v1/download/", "/tasks/")
+    if (
+        not isinstance(path, str)
+        or not path.startswith(allowed_prefixes)
+        or "?" in path
+        or ".." in path
+    ):
+        raise HttpException(
+            task_id=request_id,
+            status_code=400,
+            message=f"{request_id}: path must be a generated media path",
+        )
+
+    token = base.create_media_token(path)
+    separator = "&" if "?" in path else "?"
+    signed_url = (
+        f"{path}{separator}expires={token['expires']}"
+        f"&signature={token['signature']}"
+    )
+    return utils.get_response(200, {"url": signed_url})
+
+
+def _normalize_task_relative_path(file_path: str) -> str:
+    """Accept both 'tasks/<id>/file.mp4' (public URL form) and '<id>/file.mp4'."""
+    if file_path.startswith("tasks/"):
+        return file_path[len("tasks/"):]
+    return file_path
+
+
 @router.get("/stream/{file_path:path}")
 async def stream_video(request: Request, file_path: str):
     request_id = base.get_task_id(request)
     tasks_dir = utils.task_dir()
+    file_path = _normalize_task_relative_path(file_path)
     video_path = _resolve_path_within_directory(tasks_dir, file_path, request_id)
     range_header = request.headers.get("Range")
     video_size = os.path.getsize(video_path)
@@ -438,10 +499,11 @@ async def download_video(request: Request, file_path: str):
     """
     request_id = base.get_task_id(request)
     tasks_dir = utils.task_dir()
+    file_path = _normalize_task_relative_path(file_path)
     video_path = _resolve_path_within_directory(tasks_dir, file_path, request_id)
-    file_path = pathlib.Path(video_path)
-    filename = file_path.stem
-    extension = file_path.suffix
+    video_path_obj = pathlib.Path(video_path)
+    filename = video_path_obj.stem
+    extension = video_path_obj.suffix
     headers = {"Content-Disposition": f"attachment; filename={filename}{extension}"}
     return FileResponse(
         path=video_path,

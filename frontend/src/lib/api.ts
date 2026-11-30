@@ -461,6 +461,12 @@ export const tasksApi = {
     request(`/tasks/${id}`, { method: "DELETE" }),
 };
 
+// Signed media URLs — <video>/<a> cannot send the X-Api-Key header.
+export const mediaApi = {
+  token: (path: string): Promise<BackendEnvelope<{ url: string }>> =>
+    request("/media-token", { method: "POST", body: JSON.stringify({ path }) }),
+};
+
 // Scripts
 export const scriptsApi = {
   // POST /api/v1/scripts
