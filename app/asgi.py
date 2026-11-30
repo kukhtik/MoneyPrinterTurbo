@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from loguru import logger
 
 from app.config import config
@@ -98,7 +99,35 @@ app.mount(
 )
 
 public_dir = utils.public_dir()
-app.mount("/", StaticFiles(directory=public_dir, html=True), name="")
+
+
+class SPAStaticFiles(StaticFiles):
+    """Serve the React shell for client-side routes.
+
+    StaticFiles(html=True) only serves index.html for directory requests. A
+    deep link such as /library resolves to a missing file and returns 404,
+    which breaks refresh and direct links. Fall back to index.html for
+    extension-less, non-API paths; keep real 404s for assets and unknown API
+    routes.
+    """
+
+    _RAW_PREFIXES = ("api/", "docs", "redoc", "openapi.json", "tasks/")
+
+    async def get_response(self, path, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as exc:
+            leaf = path.rsplit("/", 1)[-1]
+            if (
+                exc.status_code == 404
+                and "." not in leaf
+                and not path.startswith(self._RAW_PREFIXES)
+            ):
+                return await super().get_response("index.html", scope)
+            raise
+
+
+app.mount("/", SPAStaticFiles(directory=public_dir, html=True), name="")
 
 
 @app.on_event("shutdown")
