@@ -31,6 +31,32 @@ _SILICONFLOW_TTS_TIMEOUT_SECONDS = 60.0
 _MIMO_DEFAULT_BASE_URL = "https://api.xiaomimimo.com/v1"
 _MIMO_DEFAULT_TTS_MODEL = "mimo-v2.5-tts"
 
+# Since October 2026 Microsoft rejects the legacy
+# speech.platform.bing.com synthesis WebSocket with HTTP 403 in many regions.
+# Edge itself moved to api.msedgeservices.com, which accepts the same legacy
+# token via Ocp-Apim-Subscription-Key. edge-tts 7.2.x still points at the legacy
+# host (upstream PR #491), so patch both copies of the constant at import time.
+_EDGE_TTS_WSS_URL = (
+    "wss://api.msedgeservices.com/tts/cognitiveservices/websocket/v1"
+    "?Ocp-Apim-Subscription-Key=6A5AA1D4EAFF4E9FB37E23D68491D6F4"
+)
+
+
+def _apply_edge_tts_endpoint_fix() -> None:
+    try:
+        import edge_tts.communicate as edge_tts_communicate
+        import edge_tts.constants as edge_tts_constants
+
+        setattr(edge_tts_constants, "WSS_URL", _EDGE_TTS_WSS_URL)
+        setattr(edge_tts_communicate, "WSS_URL", _EDGE_TTS_WSS_URL)
+        logger.info("edge-tts: using api.msedgeservices.com synthesis endpoint")
+    except Exception as exc:  # pragma: no cover - depends on edge-tts internals
+        logger.warning(f"edge-tts endpoint patch skipped: {exc}")
+
+
+_apply_edge_tts_endpoint_fix()
+
+
 # Gemini TTS. `gemini-2.5-flash-preview-tts` is deprecated; 3.8 Flash TTS is the
 # current studio-grade voice model (free tier through 2026-12-31). Override with
 # `gemini_tts_model` in config.toml.
