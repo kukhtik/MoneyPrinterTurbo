@@ -1,4 +1,4 @@
-# MoneyPrinterTurbo — Dead/Old-Code Inventory & REST API Surface
+# Storybeam — Dead/Old-Code Inventory & REST API Surface
 
 > **Generated:** 2026-06-22 · automated Phase 1 analysis.
 > **Rule applied:** ALL third-party service integrations are KEPT, even if unused.
@@ -51,12 +51,12 @@
 - **Latent bug (not dead code):** `config.py:150 save_config()` only persists `[app]/[azure]/[siliconflow]/[ui]`; runtime changes to `[whisper]`/`[proxy]` are silently lost.
 
 ### 10. Run Scripts — NEEDS REVIEW
-- **`run.bat`** — hardcoded `wsl.exe bash -lc "cd /home/kukhtik/MoneyPrinterTurbo && ./run.sh"`; breaks for any other user. (`webui.bat`/`webui.sh` are fine — relative paths.)
+- **`run.bat`** — hardcoded `wsl.exe bash -lc "cd /home/kukhtik/Storybeam && ./run.sh"`; breaks for any other user. (`webui.bat`/`webui.sh` are fine — relative paths.)
 - **`run.sh`** — 116-line SSH SOCKS5 tunnel manager for routing Gemini through a GCE VM; well-matched only to the original dev env.
 
 ### 11. Root-Level Artifacts — NEEDS REVIEW (do not delete without checking)
-- `SPEC.md` (116 KB), `AUDIT_REPORT.md` (7.4 KB), `MoneyPrinterTurbo_documentation.docx` — planning/reference docs; keep unless superseded.
-- `docs/PR_MERGE_RECORD_2026-04-02.md` — historical PR log; archivable. Rest of `docs/` is operational.
+- `SPEC.md` (116 KB), `AUDIT_REPORT.md` (7.4 KB) — planning/reference docs; kept as historical design material.
+- Obsolete upstream notebook, PR log, screenshots and the old DOCX were removed during the Storybeam rebrand.
 
 ### Summary — Safe to Remove
 | Item | File | Type |
@@ -108,7 +108,7 @@ All endpoints under `/api/v1` (prefix from `controllers/v1/base.py`), served by 
 | Mount | Source |
 |---|---|
 | `/tasks` | `storage/tasks/` |
-| `/` | `public/` |
+| `/` | `resource/public/` |
 
 ### WebUI ⇄ API Gap (relevant to Phase 3 React rewrite)
 `webui/Main.py` (Streamlit) bypasses the API and calls services in-process. Gaps with **no API endpoint** today:

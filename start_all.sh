@@ -1,8 +1,8 @@
 #!/bin/bash
 # Bring up the whole Storybeam stack (idempotent). Run after a WSL restart:
-#   bash /home/kukhtik/MPT/start_all.sh
+#   bash /home/kukhtik/MoneyPrinterTurbo/start_all.sh
 # For auto-start on Windows login, add a Task Scheduler task running:
-#   wsl.exe -d Ubuntu bash -lc "bash /home/kukhtik/MPT/start_all.sh"
+#   wsl.exe -d Ubuntu bash -lc "bash /home/kukhtik/MoneyPrinterTurbo/start_all.sh"
 cd "$(dirname "$0")" || exit 1
 RUN=.run; mkdir -p "$RUN"
 PROXY="socks5h://127.0.0.1:1080"

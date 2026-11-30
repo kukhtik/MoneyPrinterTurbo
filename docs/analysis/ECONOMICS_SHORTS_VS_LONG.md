@@ -1,4 +1,4 @@
-# MoneyPrinterTurbo — Cloud-API Cost Analysis: Shorts vs Long-Form
+# Storybeam — Cloud-API Cost Analysis: Shorts vs Long-Form
 
 > **Generated:** 2026-06-22 · automated Phase 1 analysis.
 > Pure cloud-API cost model. Pricing researched & cited as of 2026-06-22; some

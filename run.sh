@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ===========================================================================
-# MoneyPrinterTurbo autostart
+# Storybeam autostart
 #   1) brings up an SSH SOCKS5 tunnel through a supported-region VM (US/EU)
 #      so the Gemini API (image + LLM) is reachable from a non-blocked IP,
 #   2) verifies the exit country,
@@ -20,7 +20,7 @@ DIR="$(cd -- "$(dirname -- "$0")" && pwd)"; cd "$DIR"
 # ----------------------------- CONFIG (edit) -------------------------------
 SOCKS_PORT="${SOCKS_PORT:-1080}"
 # Option A - gcloud (preferred for a GCE VM). Leave GCE_INSTANCE empty to use B.
-GCE_INSTANCE="${GCE_INSTANCE:-moneyprinterturbo}"     # e.g. tradingbot-vm
+GCE_INSTANCE="${GCE_INSTANCE:-storybeam}"     # e.g. tradingbot-vm
 GCE_ZONE="${GCE_ZONE:-us-central1-c}"             # e.g. europe-west1-b
 # Option B - plain ssh (used when GCE_INSTANCE is empty)
 SSH_TARGET="${SSH_TARGET:-}"         # e.g. user@34.12.34.56

@@ -67,7 +67,7 @@ This audit identifies weaknesses, contradictions, missing edge cases, security i
 
 ### 12. **No Support for Custom Thumbnails**
 - **Issue**: The `youtube_uploader.py` section mentions `thumbnail_path` as an optional parameter, but the spec does not detail how thumbnails are generated or stored.
-- **Recommendation**: Add a section on thumbnail generation (e.g., using MPT's existing thumbnail logic) and storage.
+- **Recommendation**: Add a section on thumbnail generation (e.g., using Storybeam's existing thumbnail logic) and storage.
 
 ### 13. **No Documentation for `.env` File Format**
 - **Issue**: The `.env` file format (Section 2.1) is not documented in a `.env.example` file. Users may struggle to set it up correctly.

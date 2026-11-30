@@ -1,7 +1,6 @@
-# VideoFactory — Full Automation Pipeline SPEC
+# Storybeam — Full Automation Pipeline SPEC
 
-> Based on: MoneyPrinterTurbo (harry0703/MoneyPrinterTurbo)  
-> Local clone: `/home/kukhtik/MoneyPrinterTurbo/` (Linux/WSL home)  
+> Local clone: `/home/kukhtik/MoneyPrinterTurbo/` (Linux/WSL home)
 > Date: 2026-06-05
 > Status: **v2.1 — all audit findings fixed (C-N1 through C-N8, M-N1 through M-N5, m-N1 through m-N5)**
 > Changelog:
@@ -21,7 +20,7 @@
 │                                                                          │
 │  ┌──────────────┐    ┌────────────────┐    ┌────────────────────────┐  │
 │  │  TOPIC MGMT  │───▶│ PROMO AGENT    │───▶│  GENERATOR              │  │
-│  │              │    │ (YouTube Data  │    │  MoneyPrinterTurbo API  │  │
+│  │              │    │ (YouTube Data  │    │  Storybeam API  │  │
 │  │ - root topics│    │  API research)│    │  POST /v1/videos        │  │
 │  │ - subtopics  │    │                │    │  → gets final MP4       │  │
 │  │ - queue      │    │ - search topics│    └─────────┬──────────────┘  │
@@ -62,9 +61,9 @@
 ```toml
 [factory]
 enabled = true
-api_base_url = "http://127.0.0.1:8080"        # MoneyPrinterTurbo API address
+api_base_url = "http://127.0.0.1:8080"        # Storybeam API address
 poll_interval_seconds = 30                     # Orchestrator sleep between iterations
-max_concurrent_generations = 2                # Parallel MPT tasks (not YouTube uploads)
+max_concurrent_generations = 2                # Parallel Storybeam tasks (not YouTube uploads)
 storage_dir = "./storage/factory"             # Root for topics.json, published.json, logs/
 
 # Error handling
@@ -109,7 +108,7 @@ default_publish_time = ""                      # ISO 8601, e.g. "2026-06-05T09:0
 ```toml
 [tiktok_instagram]
 enabled = false
-# Uses Upload-Post API (configured via [app.upload_post] in MPT config.toml)
+# Uses Upload-Post API (configured via [app.upload_post] in Storybeam config.toml)
 # Factory re-uses same service
 auto_upload = false
 platforms = ["tiktok", "instagram"]
@@ -151,7 +150,7 @@ full_recency_days = 30                        # Videos newer than this get full 
 
 ```toml
 [llm]
-# Uses same provider as MoneyPrinterTurbo's [app] section — no duplication
+# Uses same provider as Storybeam's [app] section — no duplication
 # Defined via config.toml [app] and used by factory via LLM service
 # factory/config.py reads from app.config for LLM settings
 
@@ -195,7 +194,7 @@ YOUTUBE_TOKEN_EXPIRY=                           # ISO 8601 timestamp
 # YouTube Data API Key (alternative to OAuth, for research only)
 YOUTUBE_API_KEY=your_simple_api_key
 
-# Upload-Post API (optional, if separate from MPT config)
+# Upload-Post API (optional, if separate from Storybeam config)
 UPLOAD_POST_API_KEY=
 UPLOAD_POST_USERNAME=
 ```
@@ -249,7 +248,7 @@ storage/factory/logs/
           "updated_at": "2026-06-04T14:30:00Z",
 
           "generation": {
-            "moneyprinter_task_id": "uuid-v4",
+            "storybeam_task_id": "uuid-v4",
             "mp4_path": "./storage/tasks/uuid/final-1.mp4",
             "started_at": "2026-06-04T12:10:00Z",
             "completed_at": "2026-06-04T12:45:00Z",
@@ -318,7 +317,7 @@ storage/factory/logs/
 
 **Status values:**
 - `pending` — in queue, not started
-- `generating` — MPT task in progress
+- `generating` — Storybeam task in progress
 - `uploading` — generation done, uploading to platforms
 - `done` — all platforms uploaded successfully
 - `failed` — generation or upload failed after all retries
@@ -356,7 +355,7 @@ storage/factory/logs/
       
       "metadata": {
         "mp4_path": "./storage/tasks/uuid/final-1.mp4",
-        "moneyprinter_task_id": "uuid-v4",
+        "storybeam_task_id": "uuid-v4",
         "generation_duration_seconds": 2100,
         "upload_duration_seconds": 120
       },
@@ -436,7 +435,7 @@ app/services/factory/
 ├── config.py              # Config loader (reads config.toml sections + .env)
 ├── storage.py              # Thread-safe JSON persistence (atomic writes + locking)
 ├── topic_manager.py        # Topic CRUD (uses storage.py)
-├── orchestrator.py          # Main loop (uses topic_manager + MPT API + uploaders)
+├── orchestrator.py          # Main loop (uses topic_manager + Storybeam API + uploaders)
 ├── youtube_uploader.py      # YouTube Data API v3 (OAuth + resumable upload)
 ├── promo_agent.py          # YouTube trend research (search + metrics + scoring)
 ├── upload_utils.py          # Shared upload logic (retry, backoff, idempotency)
@@ -1057,7 +1056,7 @@ class TopicManager:
             for st in t["subtopics"]:
                 if st["id"] == subtopic_id:
                     st["generation"] = {
-                        "moneyprinter_task_id": task_id,
+                        "storybeam_task_id": task_id,
                         "mp4_path": mp4_path,
                         "started_at": started_at,
                         "completed_at": completed_at,
@@ -1911,7 +1910,7 @@ Generate {count} unique, specific subtopic titles for short-form YouTube videos.
 Each should be a short, engaging topic (max 60 characters) that would make a good YouTube Shorts title.
 Return as a JSON array of strings."""
         
-        # Use MoneyPrinterTurbo's LLM service
+        # Use Storybeam's LLM service
         from app.services import llm
         response = llm.chat(
             messages=[{"role": "user", "content": prompt}],
@@ -1975,7 +1974,7 @@ class Orchestrator:
     - Each subtopic has an idempotency_key (uuid)
     - Before starting generation, check if this key was already processed
     - Store in-progress state so crash → restart doesn't duplicate work
-    - Use generation.moneyprinter_task_id + subtopic.status to determine state
+    - Use generation.storybeam_task_id + subtopic.status to determine state
     
     Error handling:
     - Generation failure: retry N times (config.max_retries)
@@ -1988,14 +1987,14 @@ class Orchestrator:
         topic_manager: TopicManager,
         youtube_uploader: YouTubeUploader,
         tiktok_service,  # UploadPostService or None
-        mpt_api_base: str,
+        storybeam_api_base: str,
         config: FactoryConfig,
         storage: ThreadSafeStorage
     ):
         self.tm = topic_manager
         self.yt = youtube_uploader
         self.tiktok = tiktok_service
-        self.mpt_api_base = mpt_api_base
+        self.storybeam_api_base = storybeam_api_base
         self.config = config
         self.storage = storage
         self._running = False
@@ -2131,7 +2130,7 @@ class Orchestrator:
     
     def generate_video(self, subtopic: dict) -> dict:
         """
-        Call MoneyPrinterTurbo API to generate video.
+        Call Storybeam API to generate video.
         Polls task status until complete.
         """
         import requests
@@ -2147,7 +2146,7 @@ class Orchestrator:
             logger.info(f"Subtopic {subtopic_id} already has MP4, skipping generation")
             return existing_gen
         
-        # Call MPT API
+        # Call Storybeam API
         started_at = datetime.utcnow().isoformat() + "Z"
         
         payload = {
@@ -2164,7 +2163,7 @@ class Orchestrator:
         
         try:
             resp = requests.post(
-                f"{self.mpt_api_base}/v1/videos",
+                f"{self.storybeam_api_base}/v1/videos",
                 json=payload,
                 headers=headers,
                 timeout=10
@@ -2174,7 +2173,7 @@ class Orchestrator:
             
             task_id = task_data.get("data", {}).get("task_id")
             if not task_id:
-                return {"error": "No task_id from MPT API", "retryable": True}
+                return {"error": "No task_id from Storybeam API", "retryable": True}
             
             # Poll for completion
             max_polls = 300  # ~25 minutes at 5s interval
@@ -2184,7 +2183,7 @@ class Orchestrator:
                 time.sleep(poll_interval)
                 
                 status_resp = requests.get(
-                    f"{self.mpt_api_base}/v1/tasks/{task_id}",
+                    f"{self.storybeam_api_base}/v1/tasks/{task_id}",
                     timeout=10
                 )
                 status_data = status_resp.json()
@@ -2215,7 +2214,7 @@ class Orchestrator:
                     )
                     
                     return {
-                        "moneyprinter_task_id": task_id,
+                        "storybeam_task_id": task_id,
                         "mp4_path": mp4_path,
                         "script": task.get("script", ""),
                         "search_terms": task.get("terms", [])
@@ -2228,7 +2227,7 @@ class Orchestrator:
             return {"error": "Polling timeout", "retryable": True}
             
         except requests.exceptions.Timeout:
-            return {"error": "MPT API timeout", "retryable": True}
+            return {"error": "Storybeam API timeout", "retryable": True}
         except Exception as e:
             return {"error": str(e), "retryable": True}
     
@@ -2807,7 +2806,7 @@ httpx = "^0.28.0"                          # Promo agent HTTP client
 ## 8. File Structure (final state)
 
 ```
-MoneyPrinterTurbo/
+Storybeam/
 ├── app/
 │   ├── services/
 │   │   ├── factory/                  # NEW: All VideoFactory code
@@ -2884,7 +2883,7 @@ MoneyPrinterTurbo/
 
 ### Phase 3: Orchestrator
 - [ ] `factory/orchestrator.py` — main loop with idempotency
-- [ ] Connect to MPT API (`POST /v1/videos` + polling)
+- [ ] Connect to Storybeam API (`POST /v1/videos` + polling)
 - [ ] Auto-upload on completion
 - [ ] `/v1/factory/start/stop/status` endpoints
 
@@ -2911,7 +2910,7 @@ MoneyPrinterTurbo/
 | YouTube quota 10k/day | ~6 uploads | QuotaTracker pauses orchestrator, resumes next day |
 | YouTube bot detection | Shadowban | Random delays, varied titles, real descriptions |
 | OAuth requires browser | User must visit auth URL once | Refresh token stored permanently in .env |
-| MPT API polling | Up to 25 min per video | Background task, UI shows progress |
+| Storybeam API polling | Up to 25 min per video | Background task, UI shows progress |
 | No view analytics in Data API | Can't track performance | Future: YouTube Analytics API |
 | Concurrent writes | JSON corruption | File locking + atomic rename |
 | Promo Agent quota drain | Less for uploads | max_requests_per_minute limit |

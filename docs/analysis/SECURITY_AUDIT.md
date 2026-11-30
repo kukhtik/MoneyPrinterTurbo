@@ -1,4 +1,4 @@
-# MoneyPrinterTurbo — Code-Level Security Audit
+# Storybeam — Code-Level Security Audit
 
 > **Generated:** 2026-06-22 · automated Phase 1 analysis (code-level, static).
 > Scope: `app/`, `main.py`, dependency manifests. The pre-existing `AUDIT_REPORT.md`

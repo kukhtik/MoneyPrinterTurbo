@@ -1,6 +1,6 @@
-# MoneyPrinterTurbo Test Directory
+# Storybeam Test Directory
 
-This directory contains unit tests for the **MoneyPrinterTurbo** project.
+This directory contains unit tests for the **Storybeam** project.
 
 ## Directory Structure
 

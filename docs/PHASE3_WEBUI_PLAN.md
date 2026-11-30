@@ -1,6 +1,6 @@
 # Phase 3 — WebUI Rewrite Plan (React + FastAPI)
 
-> **Decisions (2026-06-22):** Stack = React 18 + TypeScript + Vite + Tailwind + shadcn/ui + TanStack Query. Scope = **full UX redesign** (not a 1:1 Streamlit port). Frontend lives in `frontend/`, built to `public/` (already mounted by `app/asgi.py` at `/`). Auth via `X-Api-Key` in localStorage. Task progress via polling `GET /api/v1/tasks/{id}` plus a new server-side `log_lines` ring buffer. Work on branch `phase-3-webui`. Security backlog (H-7/8/9, MED/LOW) deferred until after Phase 3.
+> **Decisions (2026-06-22):** Stack = React 18 + TypeScript + Vite + Tailwind + shadcn/ui + TanStack Query. Scope = **full UX redesign** (not a 1:1 Streamlit port). Frontend lives in `frontend/`, built to `resource/public/` (already mounted by `app/asgi.py` at `/`). Auth via `X-Api-Key` in localStorage. Task progress via polling `GET /api/v1/tasks/{id}` plus a new server-side `log_lines` ring buffer. Work on branch `phase-3-webui`. Security backlog (H-7/8/9, MED/LOW) deferred until after Phase 3.
 
 ## Current WebUI feature inventory (Streamlit `webui/Main.py`, to be re-imagined)
 - Language selector (zh-CN/HK/TW, de, en, fr, vi, th, tr; i18n JSON in `webui/i18n/`).
@@ -31,7 +31,7 @@ Existing (keep): `POST /videos|/subtitle|/audio`, `GET/DELETE /tasks[/id]`, `GET
 | (task `log_lines`) | server-side ring buffer (cap 200) exposed via `GET /tasks/{id}` |
 
 ## Architecture
-- `frontend/` Vite project; build `outDir: ../public`, `base: '/'`; FastAPI serves it automatically (asgi.py mounts `public/` at `/`).
+- `frontend/` Vite project; build `outDir: ../resource/public`, `base: '/'`; FastAPI serves it automatically (asgi.py mounts `resource/public/` at `/`).
 - Dev: `python main.py` (:8080) + `npm run dev` (:5173) with Vite proxy `/api`,`/tasks` → :8080 (no CORS needed in dev).
 - Auth: `X-Api-Key` from localStorage on every call; 401 → key-entry modal.
 - Data: TanStack Query; task polling every ~2s until terminal state; `log_lines` shown live.
@@ -43,7 +43,7 @@ Existing (keep): `POST /videos|/subtitle|/audio`, `GET/DELETE /tasks[/id]`, `GET
 - **M2 — Scaffold + auth + config screen.** Vite/React/TS/Tailwind/shadcn, API client, i18n, settings screen.
 - **M3 — Create-video flow + live progress.** Redesigned create UI, voice preview, uploads, progress + result.
 - **M4 — Batch + YouTube.** Batch panel + polling; YouTube status/upload/schedule; task history.
-- **M5 — i18n + production serve.** Wire all strings, build to `public/`, smoke-test FastAPI-only.
+- **M5 — i18n + production serve.** Wire all strings, build to `resource/public/`, smoke-test FastAPI-only.
 - **M6 — Retire Streamlit.** Remove `webui/` + streamlit dep + scripts; update Docker/compose.
 
 ## Risks / open decisions

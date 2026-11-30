@@ -1,4 +1,4 @@
-# MPT / Storybeam — BASELINE STATE (отправная точка)
+# Storybeam — BASELINE STATE (отправная точка)
 
 **Дата фиксации:** 2026-09-28
 **Статус:** ✅ проект возрождён после потери диска, рабочее состояние подтверждено реальными запусками
@@ -21,13 +21,13 @@
 
 | Параметр | Значение |
 |---|---|
-| Путь проекта | `/home/kukhtik/MoneyPrinterTurbo/` |
+| Путь проекта | `/home/kukhtik/Storybeam/` |
 | Базовая ветка | `docs/story-gemini-veo-config`, коммит `93c8ce0` (2026-06-25) |
 | Python | 3.11.15 — `~/.local/bin/python3.11` (системный 3.14 НЕ подходит) |
 | venv | `.venv/` — 129 пакетов |
-| Лаунчер | `start_mpt.sh` (ставит proxy env + поднимает uvicorn) |
+| Лаунчер | `start_storybeam.sh` (ставит proxy env + поднимает uvicorn) |
 | API | `http://127.0.0.1:8080` → **200 OK**, `/docs` работает |
-| API-ключ | `~/.mpt_api_key` (chmod 600, 36 симв.) + `[app] api_key` в config.toml |
+| API-ключ | `~/.storybeam_api_key` (chmod 600, 36 симв.) + `[app] api_key` в config.toml |
 | Proxy-порт | `192.168.240.1:12334` → **OPEN** |
 | `pysocks` | установлен |
 | `gradio_client` + `fal_client` | установлены (нужны для бесплатного i2v) |
@@ -94,9 +94,9 @@
 
 ## 7. Источники восстановления
 
-- Бандлы: `/mnt/e/_migration/wsl/repos/MoneyPrinterTurbo.bundle` (546 МБ) и `MPT.bundle` (2.8 МБ)
+- Бандлы: `/mnt/e/_migration/wsl/repos/Storybeam.bundle` (546 МБ) и `Storybeam.bundle` (2.8 МБ)
 - Старый `config.toml` с ключами — внутри `/mnt/e/_migration/wsl/wsl-home-full-v2.tar`:
-  `tar xf <tar> ./MoneyPrinterTurbo/config.toml -O`
+  `tar xf <tar> ./Storybeam/config.toml -O`
 
 ---
 
@@ -160,7 +160,7 @@ free ZeroGPU quota (180s requested vs. ~133s left)`. Пайплайн корре
 | Ключ | Было | Стало |
 |---|---|---|
 | `viggle_api_key` | 13 (маска) | **48** ✅ перевыпущен |
-| `hf_token` | 13 (маска) | **37** ✅ восстановлен из бэкапа (`/tmp/mpt_old_config.toml`) |
+| `hf_token` | 13 (маска) | **37** ✅ восстановлен из бэкапа (`/tmp/storybeam_old_config.toml`) |
 | `elevenlabs_api_key` | 13 (маска) | **51** ✅ восстановлен из бэкапа |
 
 > **Урок:** после восстановления из бэкапа ВСЕГДА сверять длину ключей с исходником —

@@ -5,7 +5,7 @@ REM One-time setup before first use:
 REM   1. Edit config.toml with your API key and provider settings
 REM   2. pip install -r requirements.txt
 REM   3. cd frontend && npm install && npm run build
-REM      (builds the frontend into public/ — required for the WebUI to work)
+REM      (builds the frontend into resource/public/ — required for the WebUI to work)
 REM
 REM Usage:
 REM   Double-click this file, or run it from cmd.

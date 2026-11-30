@@ -24,7 +24,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: "../public",
+    outDir: "../resource/public",
     emptyOutDir: true,
   },
   base: "/",

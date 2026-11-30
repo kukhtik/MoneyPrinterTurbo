@@ -1,5 +1,5 @@
 """
-HTTP API client for MoneyPrinterTurbo REST API.
+HTTP API client for Storybeam REST API.
 
 Sends every request with the X-Api-Key header.
 Base URL defaults to http://<listen_host>:<listen_port> from config.
@@ -43,7 +43,7 @@ class APIError(Exception):
 
 
 class MPTClient:
-    """Async HTTPX client wrapping the MoneyPrinterTurbo REST API."""
+    """Async HTTPX client wrapping the Storybeam REST API."""
 
     def __init__(
         self,

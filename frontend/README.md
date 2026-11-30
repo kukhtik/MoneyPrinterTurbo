@@ -6,7 +6,7 @@ React 18 + TypeScript + Vite + Tailwind frontend for the Storybeam video generat
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev        # http://localhost:5173  (proxies /api and /tasks → :8080)
 ```
 
@@ -18,13 +18,13 @@ Enter your API key in the gate dialog (stored in localStorage as `storybeam_api_
 | Command              | Description                                  |
 |----------------------|----------------------------------------------|
 | `npm run dev`        | Vite dev server on :5173, HMR enabled        |
-| `npm run build`      | TypeScript check + Vite build → `../public`  |
+| `npm run build`      | TypeScript check + Vite build → `../resource/public` |
 | `npm run preview`    | Preview the production build locally         |
 | `npm run typecheck`  | Run `tsc --noEmit` without building          |
 
 ## Build output
 
-`npm run build` compiles into `../public` (i.e. `MoneyPrinterTurbo/public/`).
+`npm run build` compiles into `../resource/public` (i.e. `storybeam/resource/public/`).
 FastAPI's static-file mount serves that directory, so after a build the app is
 available at the root of the API server without a separate dev server.
 
@@ -65,9 +65,10 @@ and swap implementations without changing import paths.
 
 ## i18n
 
-Locale JSON files: `public/i18n/en.json` and `public/i18n/ru.json`.
+Locale JSON files: `frontend/public/i18n/en.json` and `frontend/public/i18n/ru.json`.
+They are copied into `resource/public/i18n/` by the build.
 Language is persisted to `localStorage` under `storybeam_lang`.
 Add a new language by:
-1. Adding a JSON file in `public/i18n/<code>.json`
+1. Adding a JSON file in `frontend/public/i18n/<code>.json`
 2. Adding the code to `supportedLngs` in `src/lib/i18n.ts`
 3. Adding a button in the `LANGUAGES` array in `src/components/Layout.tsx`

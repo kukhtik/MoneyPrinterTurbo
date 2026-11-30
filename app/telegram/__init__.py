@@ -1,1 +1,1 @@
-# Telegram bot package for MoneyPrinterTurbo
+# Telegram bot package for Storybeam

@@ -1,5 +1,5 @@
 """
-Telegram bot — full-parity client of the MoneyPrinterTurbo REST API.
+Telegram bot — full-parity client of the Storybeam REST API.
 
 Commands
 --------
@@ -183,7 +183,7 @@ def _task_state_label(state) -> str:
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     text = (
-        "👋 *Добро пожаловать в MoneyPrinterTurbo Bot!*\n\n"
+        "👋 *Добро пожаловать в Storybeam Bot!*\n\n"
         "Я — полноценный клиент веб-интерфейса Storybeam. "
         "Вы можете создавать видео, просматривать задачи, настраивать параметры "
         "и получать советы от ИИ.\n\n"

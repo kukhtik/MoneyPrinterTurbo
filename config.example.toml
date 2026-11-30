@@ -1,4 +1,12 @@
 [app]
+# Локальный ключ доступа к API и веб-интерфейсу.
+# Придумайте длинную случайную строку; UI пришлёт её в заголовке X-Api-Key.
+api_key = ""
+
+# Адрес и порт API/UI.
+listen_host = "127.0.0.1"
+listen_port = 8080
+
 video_source = "pexels" # "pexels", "pixabay", "local" or "story" (AI images + animation)
 image_gen_max_images = 60  # safety cap: max AI images per run
 image_gen_min_interval = 2.0  # min seconds between AI image calls (bot-side throttle)

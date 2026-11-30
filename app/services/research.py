@@ -11,7 +11,7 @@ from loguru import logger
 
 from app.config import config
 
-_UA = {"User-Agent": "MoneyPrinterTurbo-docs/1.0 (educational micro-documentaries)"}
+_UA = {"User-Agent": "Storybeam-docs/1.0 (educational micro-documentaries)"}
 _TIMEOUT = (15, 30)
 
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-Root launcher for the MoneyPrinterTurbo Telegram bot.
+Root launcher for the Storybeam Telegram bot.
 
 Usage:
     python run_telegram_bot.py
