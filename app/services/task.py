@@ -100,6 +100,43 @@ def save_script_data(task_id, video_script, video_terms, params):
         f.write(utils.to_json(script_data))
 
 
+def resolve_custom_audio_file(task_id, custom_audio_file):
+    """Resolve a caller-supplied audio path inside the task or upload root.
+
+    API clients may only reference files they uploaded (storage/temp) or files
+    the task itself produced. Absolute paths elsewhere on the host are refused
+    so the endpoint cannot be used as an arbitrary local-file reader.
+    """
+    requested = (custom_audio_file or "").strip()
+    if not requested:
+        return ""
+
+    project_root = path.realpath(utils.root_dir())
+    allowed_roots = (
+        path.realpath(utils.task_dir(task_id)),
+        path.realpath(utils.storage_dir("temp", create=False)),
+    )
+
+    candidate = requested if path.isabs(requested) else path.join(project_root, requested)
+    candidate = path.realpath(candidate)
+
+    for root in allowed_roots:
+        try:
+            inside_root = path.commonpath([root, candidate]) == root
+        except ValueError:
+            inside_root = False
+        if inside_root:
+            if not path.isfile(candidate):
+                raise ValueError(
+                    "custom audio file does not exist or is not a file"
+                )
+            return candidate
+
+    raise ValueError(
+        "custom audio file must be stored within the task or upload directory"
+    )
+
+
 def generate_audio(task_id, params, video_script):
     '''
     Generate audio for the video script.
@@ -114,11 +151,18 @@ def generate_audio(task_id, params, video_script):
     logger.info("\n\n## generating audio")
     # /audio 和 /subtitle 请求模型不包含 custom_audio_file，
     # 这里统一做兼容读取，避免直调接口时抛属性错误。
-    custom_audio_file = getattr(params, "custom_audio_file", None)
-    if not custom_audio_file or not path.exists(custom_audio_file):
-        if custom_audio_file:
+    requested_custom_audio_file = getattr(params, "custom_audio_file", None)
+    try:
+        custom_audio_file = resolve_custom_audio_file(
+            task_id, requested_custom_audio_file
+        )
+    except ValueError as exc:
+        logger.warning(f"ignoring custom audio file: {exc}")
+        custom_audio_file = ""
+    if not custom_audio_file:
+        if requested_custom_audio_file:
             logger.warning(
-                f"custom audio file not found: {custom_audio_file}, using TTS to generate audio."
+                f"custom audio file not usable: {requested_custom_audio_file}, using TTS to generate audio."
             )
         else:
             logger.info("no custom audio file provided, using TTS to generate audio.")
