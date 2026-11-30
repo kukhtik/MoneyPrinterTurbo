@@ -12,6 +12,7 @@ from app.config import config
 from app.services import rate_limit
 
 _max_retries = 5
+_LLM_HTTP_TIMEOUT_SECONDS = 120
 _DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 _DEPRECATED_GEMINI_MODELS = {"gemini-pro", "gemini-1.0-pro"}
 MIN_SCRIPT_PARAGRAPH_NUMBER = 1
@@ -321,7 +322,12 @@ def _generate_response(
                     }
                     
                     # Make the API request
-                    response = requests.post(base_url, headers=headers, json=payload)
+                    response = requests.post(
+                        base_url,
+                        headers=headers,
+                        json=payload,
+                        timeout=_LLM_HTTP_TIMEOUT_SECONDS,
+                    )
                     response.raise_for_status()
                     result = response.json()
                     
@@ -452,6 +458,7 @@ def _generate_response(
                             {"role": "user", "content": prompt},
                         ]
                     },
+                    timeout=_LLM_HTTP_TIMEOUT_SECONDS,
                 )
                 result = response.json()
                 logger.info(result)
@@ -464,7 +471,8 @@ def _generate_response(
                         "grant_type": "client_credentials",
                         "client_id": api_key,
                         "client_secret": secret_key,
-                    }
+                    },
+                    timeout=_LLM_HTTP_TIMEOUT_SECONDS,
                 )
                 access_token = response.json().get("access_token")
 
@@ -485,7 +493,11 @@ def _generate_response(
                 }
 
                 response = requests.request(
-                    "POST", base_url, headers=headers, data=payload
+                    "POST",
+                    base_url,
+                    headers=headers,
+                    data=payload,
+                    timeout=_LLM_HTTP_TIMEOUT_SECONDS,
                 ).json()
                 return _normalize_text_response(response.get("result"), llm_provider)
 
