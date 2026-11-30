@@ -29,6 +29,7 @@ from loguru import logger
 
 from app.config import config
 from app.services import rate_limit
+from app.utils.url_guard import assert_safe_download_url
 
 
 REQUEST_TIMEOUT = (30, 180)
@@ -53,6 +54,7 @@ def _save_bytes(content: bytes, output_path: str) -> str:
 
 
 def _download_to(url: str, output_path: str) -> str:
+    assert_safe_download_url(url)
     r = requests.get(
         url, timeout=REQUEST_TIMEOUT, proxies=config.proxy, verify=_get_tls_verify()
     )
