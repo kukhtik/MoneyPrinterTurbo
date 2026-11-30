@@ -175,6 +175,12 @@ azure_api_version = "2024-02-15-preview"
 ########## Gemini API Key
 gemini_api_key = ""
 gemini_model_name = "gemini-2.5-flash"
+# Gemini TTS model used by app/services/voice.py.
+# `gemini-2.5-flash-preview-tts` is deprecated; `gemini-3.8-flash-tts` is the
+# current studio-grade voice model (free tier through 2026-12-31).
+gemini_tts_model = "gemini-3.8-flash-tts"
+# Optional style instruction prepended to the TTS text.
+gemini_tts_style = "Narrate in a warm, deep, cinematic movie-trailer voice: unhurried, dramatic, full of gravitas."
 
 ########## Grok API Key
 grok_api_key = ""

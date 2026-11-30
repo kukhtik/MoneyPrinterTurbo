@@ -29,6 +29,11 @@ from app.utils import utils
 _DEFAULT_EDGE_TTS_TIMEOUT_SECONDS = 30.0
 _MIMO_DEFAULT_BASE_URL = "https://api.xiaomimimo.com/v1"
 _MIMO_DEFAULT_TTS_MODEL = "mimo-v2.5-tts"
+
+# Gemini TTS. `gemini-2.5-flash-preview-tts` is deprecated; 3.8 Flash TTS is the
+# current studio-grade voice model (free tier through 2026-12-31). Override with
+# `gemini_tts_model` in config.toml.
+DEFAULT_GEMINI_TTS_MODEL = "gemini-3.8-flash-tts"
 NO_VOICE_NAME = "no-voice"
 # `none` 是 PR #981 里曾使用过的无配音标识。这里短期兼容这个值，避免
 # 已经手动调用过该分支的 API 用户升级后立即失效；WebUI 和新代码统一使用
@@ -1031,7 +1036,15 @@ def gemini_tts(
         logger.info(f"start, voice name: {voice_name}, try: 1")
         
         # 使用Gemini TTS API
-        model = genai.GenerativeModel("gemini-2.5-flash-preview-tts")
+        # Модель вынесена в конфиг: `gemini-2.5-flash-preview-tts` объявлена
+        # устаревшей (deprecated) в пользу `gemini-3.8-flash-tts`, которая даёт
+        # заметно более живую и кинематографичную подачу при том же API.
+        tts_model = (
+            config.app.get("gemini_tts_model", "")
+            or DEFAULT_GEMINI_TTS_MODEL
+        )
+        model = genai.GenerativeModel(tts_model)
+        logger.info(f"using TTS model: {tts_model}")
         
         generation_config = {
             "response_modalities": ["AUDIO"],
