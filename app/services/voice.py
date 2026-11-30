@@ -1046,10 +1046,8 @@ def gemini_tts(
         # Модель вынесена в конфиг: `gemini-2.5-flash-preview-tts` объявлена
         # устаревшей (deprecated) в пользу `gemini-3.8-flash-tts`, которая даёт
         # заметно более живую и кинематографичную подачу при том же API.
-        tts_model = (
-            config.app.get("gemini_tts_model", "")
-            or DEFAULT_GEMINI_TTS_MODEL
-        )
+        tts_model = str(config.app.get("gemini_tts_model", "") or "").strip()
+        tts_model = tts_model or DEFAULT_GEMINI_TTS_MODEL
         model = genai.GenerativeModel(tts_model)
         logger.info(f"using TTS model: {tts_model}")
         
