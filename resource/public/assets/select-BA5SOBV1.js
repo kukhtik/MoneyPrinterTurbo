@@ -1,0 +1,11 @@
+import{c as x,r as p,j as s,a as o}from"./index-BtaQ-5gB.js";/**
+ * @license @tabler/icons-react v3.5.0 - MIT
+ *
+ * This source code is licensed under the MIT license.
+ * See the LICENSE file in the root directory of this source tree.
+ */var f=x("outline","alert-circle","IconAlertCircle",[["path",{d:"M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0",key:"svg-0"}],["path",{d:"M12 8v4",key:"svg-1"}],["path",{d:"M12 16h.01",key:"svg-2"}]]);/**
+ * @license @tabler/icons-react v3.5.0 - MIT
+ *
+ * This source code is licensed under the MIT license.
+ * See the LICENSE file in the root directory of this source tree.
+ */var g=x("outline","check","IconCheck",[["path",{d:"M5 12l5 5l10 -10",key:"svg-0"}]]);const u=p.forwardRef(({className:i,label:e,id:t,checked:n,onChange:r,...l},d)=>{const c=t??(e==null?void 0:e.toLowerCase().replace(/\s+/g,"-"));return s.jsxs("label",{htmlFor:c,className:o("flex items-center gap-2 cursor-pointer select-none",i),children:[s.jsxs("span",{className:"relative inline-flex h-5 w-9 shrink-0",children:[s.jsx("input",{ref:d,type:"checkbox",id:c,className:"sr-only peer",checked:n,onChange:a=>r==null?void 0:r(a.target.checked),...l}),s.jsx("span",{className:o("absolute inset-0 rounded-full transition-colors","bg-border peer-checked:bg-accent","peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-focus-visible:ring-offset-1")}),s.jsx("span",{className:o("absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform","peer-checked:translate-x-4")})]}),e&&s.jsx("span",{className:"text-sm text-text",children:e})]})});u.displayName="Switch";const h=p.forwardRef(({className:i,label:e,error:t,options:n,id:r,...l},d)=>{const c=r??(e==null?void 0:e.toLowerCase().replace(/\s+/g,"-"));return s.jsxs("div",{className:"flex flex-col gap-1 w-full",children:[e&&s.jsx("label",{htmlFor:c,className:"text-xs font-medium text-text-muted",children:e}),s.jsx("select",{id:c,ref:d,className:o("h-9 w-full rounded border border-border bg-surface px-3 py-1 text-sm text-text","focus:outline-none focus:ring-2 focus:ring-accent","disabled:cursor-not-allowed disabled:opacity-50",t&&"border-danger",i),...l,children:(Array.isArray(n)?n:[]).map(a=>s.jsx("option",{value:a.value,children:a.label},a.value))}),t&&s.jsx("p",{className:"text-xs text-danger",children:t})]})});h.displayName="Select";export{g as I,h as S,u as a,f as b};
