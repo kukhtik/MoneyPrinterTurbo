@@ -358,6 +358,22 @@ def _log(task_id: str, line: str) -> None:
 
 
 def start(task_id, params: VideoParams, stop_at: str = "video"):
+    """Run the pipeline and make unexpected failures queryable."""
+    try:
+        return _run_pipeline(task_id, params, stop_at=stop_at)
+    except Exception as exc:
+        logger.exception(
+            f"unexpected task pipeline failure, task_id: {task_id}, error: {exc}"
+        )
+        sm.state.update_task(task_id, state=const.TASK_STATE_FAILED)
+        _log(
+            task_id,
+            f"ERROR: unexpected pipeline failure: {type(exc).__name__}: {exc}",
+        )
+        return None
+
+
+def _run_pipeline(task_id, params: VideoParams, stop_at: str = "video"):
     logger.info(f"start task: {task_id}, stop_at: {stop_at}")
     sm.state.update_task(task_id, state=const.TASK_STATE_PROCESSING, progress=5)
     _log(task_id, "Task started")
