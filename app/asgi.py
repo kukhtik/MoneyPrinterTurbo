@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
 from app.config import config
+from app.controllers import base
 from app.models.exception import HttpException
 from app.router import root_api_router
 from app.utils import utils
@@ -70,6 +71,28 @@ app.add_middleware(
 task_dir = utils.task_dir()
 # html=False: task dir is a media store, not an HTML app, so don't serve index.html
 # follow_symlink removed: prevents symlink traversal out of the task directory
+
+
+@app.middleware("http")
+async def protect_generated_task_files(request: Request, call_next):
+    """Require the API key for generated artifacts served under /tasks.
+
+    StaticFiles is mounted outside APIRouter, so its routes cannot reuse the
+    router dependency. Reuse the same verify_token in middleware instead.
+    OPTIONS is left to CORS preflight.
+    """
+
+    request_path = request.url.path
+    is_task_file = request_path == "/tasks" or request_path.startswith("/tasks/")
+    if is_task_file and request.method != "OPTIONS":
+        try:
+            base.verify_token(request)
+        except HttpException as exception:
+            return exception_handler(request, exception)
+
+    return await call_next(request)
+
+
 app.mount(
     "/tasks", StaticFiles(directory=task_dir, html=False), name=""
 )
